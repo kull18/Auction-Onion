@@ -1,0 +1,61 @@
+import { Pool } from "mysql2/promise";
+import { Participant } from "../../domain/entities/Participant";
+import {
+  IParticipantRepository,
+  ParticipantWithStats,
+} from "../../domain/repositories/IParticipantRepository";
+
+export class MysqlParticipantRepository implements IParticipantRepository {
+  constructor(private readonly pool: Pool) {}
+
+  async upsert(participant: Participant): Promise<void> {
+    await this.pool.execute(
+      `INSERT INTO participants (id, nickname, avatar_url, connected_at, is_active)
+       VALUES (?, ?, ?, ?, 1)
+       ON DUPLICATE KEY UPDATE
+         nickname        = VALUES(nickname),
+         connected_at    = VALUES(connected_at),
+         disconnected_at = NULL,
+         is_active       = 1`,
+      [participant.id, participant.nickname, participant.avatarUrl, participant.connectedAt]
+    );
+  }
+
+  async disconnect(id: string): Promise<void> {
+    await this.pool.execute(
+      `UPDATE participants SET is_active = 0, disconnected_at = NOW() WHERE id = ?`,
+      [id]
+    );
+  }
+
+  async updateAvatarUrl(id: string, avatarUrl: string): Promise<void> {
+    await this.pool.execute(
+      `UPDATE participants SET avatar_url = ? WHERE id = ?`,
+      [avatarUrl, id]
+    );
+  }
+
+  async findAll(): Promise<ParticipantWithStats[]> {
+    const [rows] = await this.pool.execute<any[]>(
+      `SELECT
+         p.id, p.nickname, p.avatar_url AS avatarUrl,
+         p.connected_at AS connectedAt,
+         p.disconnected_at AS disconnectedAt,
+         p.is_active AS isActive,
+         COUNT(b.id) AS bidCount,
+         MAX(b.created_at) AS lastBidAt
+       FROM participants p
+       LEFT JOIN bids b ON b.user_id = p.id AND b.status = 'accepted'
+       GROUP BY p.id, p.nickname, p.avatar_url, p.connected_at, p.disconnected_at, p.is_active
+       ORDER BY bidCount DESC`
+    );
+    return rows as ParticipantWithStats[];
+  }
+
+  async count(): Promise<number> {
+    const [rows] = await this.pool.execute<any[]>(
+      `SELECT COUNT(*) AS total FROM participants`
+    );
+    return (rows[0] as { total: number }).total;
+  }
+}

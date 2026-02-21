@@ -1,0 +1,22 @@
+import { Pool } from "mysql2/promise";
+import { Bid } from "../../domain/entities/Bid";
+import { IBidRepository } from "../../domain/repositories/IBidRepository";
+
+export class MysqlBidRepository implements IBidRepository {
+  constructor(private readonly pool: Pool) {}
+
+  async save(bid: Bid): Promise<void> {
+    await this.pool.execute(
+      `INSERT INTO bids (id, user_id, amount, status, created_at)
+       VALUES (?, ?, ?, ?, ?)`,
+      [bid.id, bid.userId, bid.amount, bid.status, bid.createdAt]
+    );
+  }
+
+  async countAccepted(): Promise<number> {
+    const [rows] = await this.pool.execute<any[]>(
+      `SELECT COUNT(*) AS total FROM bids WHERE status = 'accepted'`
+    );
+    return (rows[0] as { total: number }).total;
+  }
+}
