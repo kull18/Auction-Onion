@@ -1,0 +1,72 @@
+import { Pool } from "mysql2/promise";
+
+export interface Auction {
+  id:              string;
+  productName:     string;
+  lotNumber:       string;
+  startingPrice:   number;
+  durationSeconds: number;
+  status:          "waiting" | "active" | "closed";
+  createdAt:       string;
+}
+
+export class MysqlAuctionRepository {
+  constructor(private readonly pool: Pool) {}
+
+  async save(auction: Auction): Promise<void> {
+    await this.pool.execute(
+      `INSERT INTO auctions
+         (id, product_name, lot_number, starting_price, duration_seconds, status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [
+        auction.id,
+        auction.productName,
+        auction.lotNumber,
+        auction.startingPrice,
+        auction.durationSeconds,
+        auction.status,
+        auction.createdAt,
+      ]
+    );
+  }
+
+  async findAll(): Promise<Auction[]> {
+    const [rows] = await this.pool.execute<any[]>(
+      `SELECT
+         id,
+         product_name     AS productName,
+         lot_number       AS lotNumber,
+         starting_price   AS startingPrice,
+         duration_seconds AS durationSeconds,
+         status,
+         created_at       AS createdAt
+       FROM auctions
+       ORDER BY created_at DESC`
+    );
+    return rows as Auction[];
+  }
+
+  async findActive(): Promise<Auction | null> {
+    const [rows] = await this.pool.execute<any[]>(
+      `SELECT
+         id,
+         product_name     AS productName,
+         lot_number       AS lotNumber,
+         starting_price   AS startingPrice,
+         duration_seconds AS durationSeconds,
+         status,
+         created_at       AS createdAt
+       FROM auctions
+       WHERE status = 'active'
+       LIMIT 1`
+    );
+    return rows.length > 0 ? (rows[0] as Auction) : null;
+  }
+
+  async updateStatus(id: string, status: "waiting" | "active" | "closed"): Promise<void> {
+    await this.pool.execute(
+      `UPDATE auctions SET status = ? WHERE id = ?`,
+      [status, id]
+    );
+  }
+}

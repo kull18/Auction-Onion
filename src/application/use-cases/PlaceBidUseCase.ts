@@ -21,7 +21,7 @@ export class PlaceBidUseCase {
     const state      = this.auctionService.getState();
 
     if (!validation.valid) {
-      await this.bidRepo.save(createBid(uuidv4(), userId, dto.amount, "rejected"));
+      await this.bidRepo.save(createBid(uuidv4(), state.auctionId!, userId, dto.amount, "rejected"));
       return {
         accepted: false,
         rejectEvent: {
@@ -31,7 +31,7 @@ export class PlaceBidUseCase {
       };
     }
 
-    const bid = createBid(uuidv4(), userId, dto.amount, "accepted");
+    const bid = createBid(uuidv4(), state.auctionId!, userId, dto.amount, "accepted");
     await this.bidRepo.save(bid);
     this.auctionService.applyBid(userId, nickname, dto.amount);
 

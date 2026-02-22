@@ -7,15 +7,23 @@ export class MysqlBidRepository implements IBidRepository {
 
   async save(bid: Bid): Promise<void> {
     await this.pool.execute(
-      `INSERT INTO bids (id, user_id, amount, status, created_at)
-       VALUES (?, ?, ?, ?, ?)`,
-      [bid.id, bid.userId, bid.amount, bid.status, bid.createdAt]
+      `INSERT INTO bids (id, auction_id, user_id, amount, status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [bid.id, bid.auctionId, bid.userId, bid.amount, bid.status, bid.createdAt]
     );
   }
 
   async countAccepted(): Promise<number> {
     const [rows] = await this.pool.execute<any[]>(
       `SELECT COUNT(*) AS total FROM bids WHERE status = 'accepted'`
+    );
+    return (rows[0] as { total: number }).total;
+  }
+
+  async countAcceptedByAuction(auctionId: string): Promise<number> {
+    const [rows] = await this.pool.execute<any[]>(
+      `SELECT COUNT(*) AS total FROM bids WHERE status = 'accepted' AND auction_id = ?`,
+      [auctionId]
     );
     return (rows[0] as { total: number }).total;
   }

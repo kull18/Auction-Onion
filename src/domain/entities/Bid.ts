@@ -1,21 +1,24 @@
 export type BidStatus = "accepted" | "rejected";
 
 export interface Bid {
-  id: string;
-  userId: string;
-  amount: number;
-  status: BidStatus;
+  id:        string;
+  auctionId: string;      // ← campo nuevo
+  userId:    string;
+  amount:    number;
+  status:    BidStatus;
   createdAt: string;
 }
 
 export function createBid(
-  id: string,
-  userId: string,
-  amount: number,
-  status: BidStatus
+  id:        string,
+  auctionId: string,      // ← parámetro nuevo
+  userId:    string,
+  amount:    number,
+  status:    BidStatus
 ): Bid {
   return {
     id,
+    auctionId,
     userId,
     amount,
     status,

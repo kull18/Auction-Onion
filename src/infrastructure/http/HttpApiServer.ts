@@ -1,8 +1,10 @@
 import http, { IncomingMessage, ServerResponse } from "http";
+import { v4 as uuidv4 } from "uuid";
 import { GetParticipantsUseCase } from "../../application/use-cases/GetParticipantsUseCase";
 import { UploadAvatarUseCase } from "../../application/use-cases/UploadAvatarUseCase";
 import { AuctionDomainService } from "../../domain/services/AuctionDomainService";
 import { IAuctionResultRepository } from "../../domain/repositories/IAuctionResultRepository";
+import { MysqlAuctionRepository } from "../database/MysqlAuctionRepository";
 import { ValidationError } from "../../shared/errors/AppErrors";
 
 export class HttpApiServer {
@@ -13,7 +15,8 @@ export class HttpApiServer {
     private readonly getParticipantsUseCase: GetParticipantsUseCase,
     private readonly uploadAvatarUseCase:     UploadAvatarUseCase,
     private readonly auctionService:          AuctionDomainService,
-    private readonly auctionResultRepo:       IAuctionResultRepository
+    private readonly auctionResultRepo:       IAuctionResultRepository,
+    private readonly auctionRepo:             MysqlAuctionRepository
   ) {
     this.server = http.createServer((req, res) => this.handleRequest(req, res));
     this.server.listen(port, () => {
@@ -32,21 +35,45 @@ export class HttpApiServer {
 
     try {
       switch (route) {
+
+        // ── Participantes ──────────────────────────────────────────────────
         case "GET /participants":
           res.writeHead(200);
           res.end(JSON.stringify({ success: true, data: await this.getParticipantsUseCase.execute() }));
           break;
 
+        // ── Estado actual ──────────────────────────────────────────────────
         case "GET /state":
           res.writeHead(200);
           res.end(JSON.stringify({ success: true, data: this.auctionService.getState() }));
           break;
 
+        // ── Resultado última subasta ───────────────────────────────────────
         case "GET /result":
           res.writeHead(200);
           res.end(JSON.stringify({ success: true, data: await this.auctionResultRepo.findLatest() }));
           break;
 
+        // ── Subastas ───────────────────────────────────────────────────────
+
+        // Listar todas las subastas
+        case "GET /auctions":
+          res.writeHead(200);
+          res.end(JSON.stringify({ success: true, data: await this.auctionRepo.findAll() }));
+          break;
+
+        // Subasta activa en este momento
+        case "GET /auctions/active":
+          res.writeHead(200);
+          res.end(JSON.stringify({ success: true, data: await this.auctionRepo.findActive() }));
+          break;
+
+        // Crear nueva subasta
+        case "POST /auctions":
+          await this.handleCreateAuction(req, res);
+          break;
+
+        // ── Avatar ─────────────────────────────────────────────────────────
         case "POST /avatar/upload":
           await this.handleAvatarUpload(req, res);
           break;
@@ -58,8 +85,62 @@ export class HttpApiServer {
     } catch (err) {
       const isValidation = err instanceof ValidationError;
       res.writeHead(isValidation ? 400 : 500);
-      res.end(JSON.stringify({ success: false, error: err instanceof Error ? err.message : "Internal server error" }));
+      res.end(JSON.stringify({
+        success: false,
+        error: err instanceof Error ? err.message : "Internal server error"
+      }));
     }
+  }
+
+  // ── Handlers ────────────────────────────────────────────────────────────────
+
+  private async handleCreateAuction(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const body = await this.parseBody(req);
+
+    let parsed: any;
+    try {
+      parsed = JSON.parse(body);
+    } catch {
+      res.writeHead(400);
+      res.end(JSON.stringify({ success: false, error: "Invalid JSON body" }));
+      return;
+    }
+
+    const { productName, lotNumber, startingPrice, durationSeconds } = parsed;
+
+    if (!productName || !lotNumber) {
+      res.writeHead(400);
+      res.end(JSON.stringify({ success: false, error: "productName and lotNumber are required" }));
+      return;
+    }
+
+    // Verificar que no haya una subasta activa
+    const activeAuction = await this.auctionRepo.findActive();
+    if (activeAuction) {
+      res.writeHead(409);
+      res.end(JSON.stringify({
+        success: false,
+        error: "There is already an active auction. Close it before creating a new one."
+      }));
+      return;
+    }
+
+    const auction = {
+      id:              uuidv4(),
+      productName:     productName as string,
+      lotNumber:       lotNumber as string,
+      startingPrice:   Number(startingPrice  ?? 1000),
+      durationSeconds: Number(durationSeconds ?? 120),
+      status:          "waiting" as const,
+      createdAt:       new Date().toISOString(),
+    };
+
+    await this.auctionRepo.save(auction);
+
+    console.log(`🏷️  New auction created: ${productName} (Lot #${lotNumber})`);
+
+    res.writeHead(201);
+    res.end(JSON.stringify({ success: true, data: auction }));
   }
 
   private async handleAvatarUpload(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -98,5 +179,15 @@ export class HttpApiServer {
     });
 
     req.pipe(bb);
+  }
+
+  // ── Helpers ──────────────────────────────────────────────────────────────────
+
+  private parseBody(req: IncomingMessage): Promise<string> {
+    return new Promise((resolve) => {
+      let body = "";
+      req.on("data", (chunk) => { body += chunk.toString(); });
+      req.on("end",  () => resolve(body));
+    });
   }
 }

@@ -1,23 +1,26 @@
 export interface AuctionResult {
-  id: string;
-  winnerUserId: string | null;
-  finalPrice: number;
-  totalBids: number;
+  id:                string;
+  auctionId:         string;      // ← campo nuevo
+  winnerUserId:      string | null;
+  finalPrice:        number;
+  totalBids:         number;
   totalParticipants: number;
-  startedAt: string;
-  endedAt: string;
+  startedAt:         string;
+  endedAt:           string;
 }
 
 export function createAuctionResult(
-  id: string,
-  winnerUserId: string | null,
-  finalPrice: number,
-  totalBids: number,
+  id:                string,
+  auctionId:         string,      // ← parámetro nuevo
+  winnerUserId:      string | null,
+  finalPrice:        number,
+  totalBids:         number,
   totalParticipants: number,
-  startedAt: string
+  startedAt:         string
 ): AuctionResult {
   return {
     id,
+    auctionId,
     winnerUserId,
     finalPrice,
     totalBids,

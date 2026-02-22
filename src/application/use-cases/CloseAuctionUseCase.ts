@@ -25,6 +25,7 @@ export class CloseAuctionUseCase {
     await this.auctionResultRepo.save(
       createAuctionResult(
         uuidv4(),
+        state.auctionId!, 
         state.leaderId,
         state.currentPrice,
         totalBids,
