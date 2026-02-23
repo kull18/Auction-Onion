@@ -13,13 +13,16 @@ export class AuctionDomainService {
     return { ...this.state };
   }
 
-  start(): void {
-    this.state = {
-      ...this.state,
-      isActive: true,
-      startedAt: new Date().toISOString(),
-      timeRemaining: AUCTION_CONFIG.DURATION_SECONDS,
-    };
+start(auctionId: string, productName: string, lotNumber: string): void {
+  this.state = {
+    ...this.state,
+    auctionId,
+    productName,
+    lotNumber,
+    isActive:      true,
+    startedAt:     new Date().toISOString(),
+    timeRemaining: AUCTION_CONFIG.DURATION_SECONDS,
+  };
   }
 
   close(): void {

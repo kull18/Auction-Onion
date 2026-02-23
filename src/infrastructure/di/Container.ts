@@ -2,6 +2,7 @@ import { getDatabase } from "../database/DatabaseConnection";
 import { MysqlParticipantRepository } from "../database/MysqlParticipantRepository";
 import { MysqlBidRepository } from "../database/MysqlBidRepository";
 import { MysqlAuctionResultRepository } from "../database/MysqlAuctionResultRepository";
+import { MysqlAuctionRepository } from "../database/MysqlAuctionRepository";
 import { AuctionDomainService } from "../../domain/services/AuctionDomainService";
 import { JoinAuctionUseCase } from "../../application/use-cases/JoinAuctionUseCase";
 import { PlaceBidUseCase } from "../../application/use-cases/PlaceBidUseCase";
@@ -19,6 +20,7 @@ export function bootstrap(): void {
   const participantRepo   = new MysqlParticipantRepository(pool);
   const bidRepo           = new MysqlBidRepository(pool);
   const auctionResultRepo = new MysqlAuctionResultRepository(pool);
+  const auctionRepo       = new MysqlAuctionRepository(pool);
 
   // ── Infrastructure: Cloudinary ──────────────────────────────────────────────
   const cloudinaryService = new CloudinaryService();
@@ -35,6 +37,6 @@ export function bootstrap(): void {
   const uploadAvatarUseCase = new UploadAvatarUseCase(cloudinaryService, participantRepo);
 
   // ── Infrastructure: Servers ─────────────────────────────────────────────────
-  new AuctionWebSocketServer(8080, joinUseCase, placeBidUseCase, closeUseCase, disconnectUseCase, auctionDomainService);
-  new HttpApiServer(3000, getParticipants, uploadAvatarUseCase, auctionDomainService, auctionResultRepo);
+  new AuctionWebSocketServer(8080, joinUseCase, placeBidUseCase, closeUseCase, disconnectUseCase, auctionDomainService, auctionRepo);
+  new HttpApiServer(3000, getParticipants, uploadAvatarUseCase, auctionDomainService, auctionResultRepo, auctionRepo);
 }

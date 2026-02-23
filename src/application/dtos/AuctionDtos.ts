@@ -1,8 +1,8 @@
-// ── Inbound DTOs (client → server) ─────────────────────────────────────────
+// ── Inbound DTOs (client → server) ──────────────────────────────────────────
 
 export interface JoinDto {
-  userId: string;
-  nickname: string;
+  userId:    string;
+  nickname:  string;
   avatarUrl?: string;
 }
 
@@ -10,35 +10,42 @@ export interface PlaceBidDto {
   amount: number;
 }
 
-// ── Outbound DTOs (server → client) ────────────────────────────────────────
+// ── Outbound DTOs (server → client) ─────────────────────────────────────────
 
 export interface AuctionStateDto {
   type: "auction_state";
   data: {
-    product: string;
-    lotNumber: string;
-    currentPrice: number;
-    leaderId: string | null;
+    product:        string;
+    lotNumber:      string;
+    currentPrice:   number;
+    leaderId:       string | null;
     leaderNickname: string | null;
-    timeRemaining: number;
-    isActive: boolean;
+    timeRemaining:  number;
+    isActive:       boolean;
   };
 }
 
+// ── ACTUALIZADO: auction_started con datos completos ─────────────────────────
 export interface AuctionStartedDto {
   type: "auction_started";
-  data: { product: string };
+  data: {
+    auctionId:       string | null;
+    product:         string;
+    lotNumber:       string;
+    startingPrice:   number;
+    durationSeconds: number;
+  };
 }
 
 export interface BidAcceptedDto {
   type: "bid_accepted";
   data: {
-    bidId: string;
-    userId: string;
-    nickname: string;
-    newPrice: number;
+    bidId:         string;
+    userId:        string;
+    nickname:      string;
+    newPrice:      number;
     timeRemaining: number;
-    extended: boolean;
+    extended:      boolean;
   };
 }
 
@@ -55,11 +62,11 @@ export interface TimerTickDto {
 export interface AuctionClosedDto {
   type: "auction_closed";
   data: {
-    winnerId: string | null;
-    winnerNickname: string | null;
-    finalPrice: number;
-    product: string;
-    totalBids: number;
+    winnerId:          string | null;
+    winnerNickname:    string | null;
+    finalPrice:        number;
+    product:           string;
+    totalBids:         number;
     totalParticipants: number;
   };
 }

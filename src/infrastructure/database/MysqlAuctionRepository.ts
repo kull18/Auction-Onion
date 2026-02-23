@@ -63,6 +63,36 @@ export class MysqlAuctionRepository {
     return rows.length > 0 ? (rows[0] as Auction) : null;
   }
 
+  async findWaiting(): Promise<Auction | null> {
+  const [rows] = await this.pool.execute<any[]>(
+    `SELECT id, product_name AS productName, lot_number AS lotNumber,
+            starting_price AS startingPrice, duration_seconds AS durationSeconds,
+            status, created_at AS createdAt
+     FROM auctions WHERE status = 'waiting'
+     ORDER BY created_at ASC LIMIT 1`
+  );
+  return rows.length > 0 ? (rows[0] as Auction) : null;
+}
+
+  // ── NUEVO: buscar subasta por ID ─────────────────────────────
+  async findById(id: string): Promise<Auction | null> {
+    const [rows] = await this.pool.execute<any[]>(
+      `SELECT
+         id,
+         product_name     AS productName,
+         lot_number       AS lotNumber,
+         starting_price   AS startingPrice,
+         duration_seconds AS durationSeconds,
+         status,
+         created_at       AS createdAt
+       FROM auctions
+       WHERE id = ?
+       LIMIT 1`,
+      [id]
+    );
+    return rows.length > 0 ? (rows[0] as Auction) : null;
+  }
+
   async updateStatus(id: string, status: "waiting" | "active" | "closed"): Promise<void> {
     await this.pool.execute(
       `UPDATE auctions SET status = ? WHERE id = ?`,

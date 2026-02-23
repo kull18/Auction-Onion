@@ -1,5 +1,7 @@
 export interface AuctionState {
-  auctionId:       string | null;   // ← campo nuevo
+  auctionId:       string | null;
+  productName:     string | null;    // ← nuevo
+  lotNumber:       string | null;    // ← nuevo
   currentPrice:    number;
   leaderId:        string | null;
   leaderNickname:  string | null;
@@ -7,6 +9,7 @@ export interface AuctionState {
   isActive:        boolean;
   startedAt:       string | null;
 }
+
 export const AUCTION_CONFIG = {
   DURATION_SECONDS: 120,
   BID_INCREMENT: 10,
@@ -18,7 +21,9 @@ export const AUCTION_CONFIG = {
 
 export function createInitialAuctionState(): AuctionState {
   return {
-    auctionId:      null,           // ← inicializar en null
+    auctionId:      null,
+    productName:    null,            // ← nuevo
+    lotNumber:      null,            // ← nuevo
     currentPrice:   AUCTION_CONFIG.STARTING_PRICE,
     leaderId:       null,
     leaderNickname: null,

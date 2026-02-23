@@ -31,49 +31,64 @@ export class HttpApiServer {
 
     if (req.method === "OPTIONS") { res.writeHead(204); res.end(); return; }
 
-    const route = `${req.method} ${req.url?.split("?")[0]}`;
+    const url   = req.url?.split("?")[0] ?? "";
+    const route = `${req.method} ${url}`;
+
+    // Detectar ruta dinámica /auctions/:id
+    const auctionByIdMatch = url.match(/^\/auctions\/([^/]+)$/);
 
     try {
+      // Ruta dinámica GET /auctions/:id (debe ir antes del switch)
+      if (req.method === "GET" && auctionByIdMatch) {
+        const auctionId = auctionByIdMatch[1];
+        const auction   = await this.auctionRepo.findById(auctionId);
+        if (!auction) {
+          res.writeHead(404);
+          res.end(JSON.stringify({ success: false, error: "Auction not found" }));
+        } else {
+          res.writeHead(200);
+          res.end(JSON.stringify({ success: true, data: auction }));
+        }
+        return;
+      }
+
       switch (route) {
 
-        // ── Participantes ──────────────────────────────────────────────────
+        // ── Participantes ────────────────────────────────────────────────
         case "GET /participants":
           res.writeHead(200);
           res.end(JSON.stringify({ success: true, data: await this.getParticipantsUseCase.execute() }));
           break;
 
-        // ── Estado actual ──────────────────────────────────────────────────
+        // ── Estado actual ────────────────────────────────────────────────
         case "GET /state":
           res.writeHead(200);
           res.end(JSON.stringify({ success: true, data: this.auctionService.getState() }));
           break;
 
-        // ── Resultado última subasta ───────────────────────────────────────
+        // ── Resultado última subasta ─────────────────────────────────────
         case "GET /result":
           res.writeHead(200);
           res.end(JSON.stringify({ success: true, data: await this.auctionResultRepo.findLatest() }));
           break;
 
-        // ── Subastas ───────────────────────────────────────────────────────
+        // ── Subastas ─────────────────────────────────────────────────────
 
-        // Listar todas las subastas
         case "GET /auctions":
           res.writeHead(200);
           res.end(JSON.stringify({ success: true, data: await this.auctionRepo.findAll() }));
           break;
 
-        // Subasta activa en este momento
         case "GET /auctions/active":
           res.writeHead(200);
           res.end(JSON.stringify({ success: true, data: await this.auctionRepo.findActive() }));
           break;
 
-        // Crear nueva subasta
         case "POST /auctions":
           await this.handleCreateAuction(req, res);
           break;
 
-        // ── Avatar ─────────────────────────────────────────────────────────
+        // ── Avatar ───────────────────────────────────────────────────────
         case "POST /avatar/upload":
           await this.handleAvatarUpload(req, res);
           break;
@@ -92,7 +107,7 @@ export class HttpApiServer {
     }
   }
 
-  // ── Handlers ────────────────────────────────────────────────────────────────
+  // ── Handlers ──────────────────────────────────────────────────────────────
 
   private async handleCreateAuction(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const body = await this.parseBody(req);
@@ -114,7 +129,6 @@ export class HttpApiServer {
       return;
     }
 
-    // Verificar que no haya una subasta activa
     const activeAuction = await this.auctionRepo.findActive();
     if (activeAuction) {
       res.writeHead(409);
@@ -129,14 +143,13 @@ export class HttpApiServer {
       id:              uuidv4(),
       productName:     productName as string,
       lotNumber:       lotNumber as string,
-      startingPrice:   Number(startingPrice  ?? 1000),
+      startingPrice:   Number(startingPrice   ?? 1000),
       durationSeconds: Number(durationSeconds ?? 120),
       status:          "waiting" as const,
       createdAt:       new Date().toISOString(),
     };
 
     await this.auctionRepo.save(auction);
-
     console.log(`🏷️  New auction created: ${productName} (Lot #${lotNumber})`);
 
     res.writeHead(201);
@@ -181,7 +194,7 @@ export class HttpApiServer {
     req.pipe(bb);
   }
 
-  // ── Helpers ──────────────────────────────────────────────────────────────────
+  // ── Helpers ────────────────────────────────────────────────────────────────
 
   private parseBody(req: IncomingMessage): Promise<string> {
     return new Promise((resolve) => {

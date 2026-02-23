@@ -4,6 +4,7 @@ import { PlaceBidUseCase } from "../../application/use-cases/PlaceBidUseCase";
 import { CloseAuctionUseCase } from "../../application/use-cases/CloseAuctionUseCase";
 import { DisconnectParticipantUseCase } from "../../application/use-cases/DisconnectParticipantUseCase";
 import { AuctionDomainService } from "../../domain/services/AuctionDomainService";
+import { MysqlAuctionRepository } from "../database/MysqlAuctionRepository";
 import { ServerEvent } from "../../application/dtos/AuctionDtos";
 import { ValidationError } from "../../shared/errors/AppErrors";
 
@@ -23,7 +24,8 @@ export class AuctionWebSocketServer {
     private readonly placeBidUseCase:   PlaceBidUseCase,
     private readonly closeUseCase:      CloseAuctionUseCase,
     private readonly disconnectUseCase: DisconnectParticipantUseCase,
-    private readonly auctionService:    AuctionDomainService
+    private readonly auctionService:    AuctionDomainService,
+    private readonly auctionRepo:       MysqlAuctionRepository
   ) {
     this.wss = new WebSocketServer({ port });
     this.wss.on("connection", (ws) => this.handleConnection(ws));
@@ -81,7 +83,14 @@ export class AuctionWebSocketServer {
       this.sendTo(ws, result.stateEvent);
       this.broadcast(result.broadcastEvent);
 
-      if (result.shouldStartAuction) this.startAuction();
+      if (result.shouldStartAuction) {
+        const auction = await this.auctionRepo.findWaiting();
+        if (auction) {
+          this.startAuction(auction.id, auction.productName, auction.lotNumber);
+        } else {
+          this.startAuction(null, "Subasta en Vivo", "0000");
+        }
+      }
     } catch (err) {
       const message = err instanceof ValidationError ? err.message : "Join failed";
       this.sendTo(ws, { type: "error", data: { message } });
@@ -110,17 +119,28 @@ export class AuctionWebSocketServer {
     }
   }
 
-  private startAuction(): void {
-    this.auctionService.start();
-    console.log("🏁 Auction started!");
-    this.broadcast({ type: "auction_started", data: { product: "Reloj Chrono-Master" } });
+  private startAuction(auctionId: string | null, productName: string, lotNumber: string): void {
+    this.auctionService.start(auctionId ?? "", productName, lotNumber);
+    console.log(`🏁 Auction started! Product: ${productName} (Lot #${lotNumber})`);
+
+    const state = this.auctionService.getState();
+    this.broadcast({
+      type: "auction_started",
+      data: {
+        auctionId:       state.auctionId,
+        product:         state.productName  ?? "",
+        lotNumber:       state.lotNumber    ?? "",
+        startingPrice:   state.currentPrice,
+        durationSeconds: state.timeRemaining,
+      },
+    });
 
     this.auctionTimer = setInterval(async () => {
       this.auctionService.decrementTimer();
-      const state = this.auctionService.getState();
+      const current = this.auctionService.getState();
 
       if (this.auctionService.shouldBroadcastTick()) {
-        this.broadcast({ type: "timer_tick", data: { timeRemaining: state.timeRemaining } });
+        this.broadcast({ type: "timer_tick", data: { timeRemaining: current.timeRemaining } });
       }
 
       if (this.auctionService.isTimeUp()) {
