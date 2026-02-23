@@ -12,14 +12,15 @@ USE live_auction;
 
 -- ─── TABLA 1: AUCTIONS ───────────────────────────────────────
 CREATE TABLE IF NOT EXISTS auctions (
-    id               CHAR(36)       PRIMARY KEY,
-    product_name     VARCHAR(150)   NOT NULL,
-    lot_number       VARCHAR(20)    NOT NULL,
-    starting_price   DECIMAL(10,2)  NOT NULL DEFAULT 1000,
-    duration_seconds INT            NOT NULL DEFAULT 120,
-    status           ENUM('waiting','active','closed') NOT NULL DEFAULT 'waiting',
-    created_at       DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at       DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    id                CHAR(36)       PRIMARY KEY,
+    product_name      VARCHAR(150)   NOT NULL,
+    lot_number        VARCHAR(20)    NOT NULL,
+    product_image_url TEXT           NULL,        -- ← nueva
+    starting_price    DECIMAL(10,2)  NOT NULL DEFAULT 1000,
+    duration_seconds  INT            NOT NULL DEFAULT 120,
+    status            ENUM('waiting','active','closed') NOT NULL DEFAULT 'waiting',
+    created_at        DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at        DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE INDEX idx_auctions_status ON auctions(status);

@@ -5,6 +5,7 @@ import { UploadAvatarUseCase } from "../../application/use-cases/UploadAvatarUse
 import { AuctionDomainService } from "../../domain/services/AuctionDomainService";
 import { IAuctionResultRepository } from "../../domain/repositories/IAuctionResultRepository";
 import { MysqlAuctionRepository } from "../database/MysqlAuctionRepository";
+import { CloudinaryService } from "../cloudinary/CloudinaryService";
 import { ValidationError } from "../../shared/errors/AppErrors";
 
 export class HttpApiServer {
@@ -16,7 +17,8 @@ export class HttpApiServer {
     private readonly uploadAvatarUseCase:     UploadAvatarUseCase,
     private readonly auctionService:          AuctionDomainService,
     private readonly auctionResultRepo:       IAuctionResultRepository,
-    private readonly auctionRepo:             MysqlAuctionRepository
+    private readonly auctionRepo:             MysqlAuctionRepository,
+    private readonly cloudinaryService:       CloudinaryService
   ) {
     this.server = http.createServer((req, res) => this.handleRequest(req, res));
     this.server.listen(port, () => {
@@ -33,12 +35,9 @@ export class HttpApiServer {
 
     const url   = req.url?.split("?")[0] ?? "";
     const route = `${req.method} ${url}`;
-
-    // Detectar ruta dinámica /auctions/:id
     const auctionByIdMatch = url.match(/^\/auctions\/([^/]+)$/);
 
     try {
-      // Ruta dinámica GET /auctions/:id (debe ir antes del switch)
       if (req.method === "GET" && auctionByIdMatch) {
         const auctionId = auctionByIdMatch[1];
         const auction   = await this.auctionRepo.findById(auctionId);
@@ -54,25 +53,20 @@ export class HttpApiServer {
 
       switch (route) {
 
-        // ── Participantes ────────────────────────────────────────────────
         case "GET /participants":
           res.writeHead(200);
           res.end(JSON.stringify({ success: true, data: await this.getParticipantsUseCase.execute() }));
           break;
 
-        // ── Estado actual ────────────────────────────────────────────────
         case "GET /state":
           res.writeHead(200);
           res.end(JSON.stringify({ success: true, data: this.auctionService.getState() }));
           break;
 
-        // ── Resultado última subasta ─────────────────────────────────────
         case "GET /result":
           res.writeHead(200);
           res.end(JSON.stringify({ success: true, data: await this.auctionResultRepo.findLatest() }));
           break;
-
-        // ── Subastas ─────────────────────────────────────────────────────
 
         case "GET /auctions":
           res.writeHead(200);
@@ -88,7 +82,6 @@ export class HttpApiServer {
           await this.handleCreateAuction(req, res);
           break;
 
-        // ── Avatar ───────────────────────────────────────────────────────
         case "POST /avatar/upload":
           await this.handleAvatarUpload(req, res);
           break;
@@ -110,6 +103,83 @@ export class HttpApiServer {
   // ── Handlers ──────────────────────────────────────────────────────────────
 
   private async handleCreateAuction(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const contentType = req.headers["content-type"] ?? "";
+    if (contentType.includes("multipart/form-data")) {
+      await this.handleCreateAuctionMultipart(req, res);
+    } else {
+      await this.handleCreateAuctionJson(req, res);
+    }
+  }
+
+  // ── POST /auctions con imagen ──────────────────────────────────────────────
+  private async handleCreateAuctionMultipart(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const busboy = (await import("busboy")).default;
+    const bb = busboy({ headers: req.headers, limits: { fileSize: 10 * 1024 * 1024 } });
+
+    let productName = "", lotNumber = "", mimeType = "", fileSize = 0;
+    let startingPrice = 1000, durationSeconds = 120;
+    let buffer: Buffer | null = null;
+
+    bb.on("field", (name: string, value: string) => {
+      if (name === "productName")     productName     = value;
+      if (name === "lotNumber")       lotNumber       = value;
+      if (name === "startingPrice")   startingPrice   = Number(value);
+      if (name === "durationSeconds") durationSeconds = Number(value);
+    });
+
+    bb.on("file", (_: string, file: NodeJS.ReadableStream, info: { mimeType: string }) => {
+      mimeType = info.mimeType;
+      const chunks: Buffer[] = [];
+      file.on("data", (chunk: Buffer) => { chunks.push(chunk); fileSize += chunk.length; });
+      file.on("end", () => { buffer = Buffer.concat(chunks); });
+    });
+
+    bb.on("finish", async () => {
+      try {
+        if (!productName || !lotNumber) {
+          throw new ValidationError("productName and lotNumber are required");
+        }
+
+        const activeAuction = await this.auctionRepo.findActive();
+        if (activeAuction) {
+          res.writeHead(409);
+          res.end(JSON.stringify({ success: false, error: "There is already an active auction." }));
+          return;
+        }
+
+        let productImageUrl: string | null = null;
+        if (buffer) {
+          const uploaded = await this.cloudinaryService.uploadProductImage(buffer, lotNumber);
+          productImageUrl = uploaded.url;
+        }
+
+        const auction = {
+          id:              uuidv4(),
+          productName,
+          lotNumber,
+          productImageUrl,
+          startingPrice,
+          durationSeconds,
+          status:          "waiting" as const,
+          createdAt:       new Date().toISOString(),
+        };
+
+        await this.auctionRepo.save(auction);
+        console.log(`🏷️  New auction: ${productName} (Lot #${lotNumber}) image: ${productImageUrl ?? "none"}`);
+
+        res.writeHead(201);
+        res.end(JSON.stringify({ success: true, data: auction }));
+      } catch (err) {
+        res.writeHead(err instanceof ValidationError ? 400 : 500);
+        res.end(JSON.stringify({ success: false, error: err instanceof Error ? err.message : "Error" }));
+      }
+    });
+
+    req.pipe(bb);
+  }
+
+  // ── POST /auctions sin imagen (JSON) ───────────────────────────────────────
+  private async handleCreateAuctionJson(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const body = await this.parseBody(req);
 
     let parsed: any;
@@ -143,6 +213,7 @@ export class HttpApiServer {
       id:              uuidv4(),
       productName:     productName as string,
       lotNumber:       lotNumber as string,
+      productImageUrl: null,
       startingPrice:   Number(startingPrice   ?? 1000),
       durationSeconds: Number(durationSeconds ?? 120),
       status:          "waiting" as const,
@@ -150,12 +221,13 @@ export class HttpApiServer {
     };
 
     await this.auctionRepo.save(auction);
-    console.log(`🏷️  New auction created: ${productName} (Lot #${lotNumber})`);
+    console.log(`🏷️  New auction: ${productName} (Lot #${lotNumber})`);
 
     res.writeHead(201);
     res.end(JSON.stringify({ success: true, data: auction }));
   }
 
+  // ── POST /avatar/upload ────────────────────────────────────────────────────
   private async handleAvatarUpload(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const contentType = req.headers["content-type"] ?? "";
     if (!contentType.includes("multipart/form-data")) {

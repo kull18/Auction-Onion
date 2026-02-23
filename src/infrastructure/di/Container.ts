@@ -38,5 +38,5 @@ export function bootstrap(): void {
 
   // ── Infrastructure: Servers ─────────────────────────────────────────────────
   new AuctionWebSocketServer(8080, joinUseCase, placeBidUseCase, closeUseCase, disconnectUseCase, auctionDomainService, auctionRepo);
-  new HttpApiServer(3000, getParticipants, uploadAvatarUseCase, auctionDomainService, auctionResultRepo, auctionRepo);
+  new HttpApiServer(3000, getParticipants, uploadAvatarUseCase, auctionDomainService, auctionResultRepo, auctionRepo, cloudinaryService);
 }

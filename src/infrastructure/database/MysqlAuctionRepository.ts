@@ -1,13 +1,14 @@
 import { Pool } from "mysql2/promise";
 
 export interface Auction {
-  id:              string;
-  productName:     string;
-  lotNumber:       string;
-  startingPrice:   number;
-  durationSeconds: number;
-  status:          "waiting" | "active" | "closed";
-  createdAt:       string;
+  id:               string;
+  productName:      string;
+  lotNumber:        string;
+  productImageUrl:  string | null;   // ← nueva
+  startingPrice:    number;
+  durationSeconds:  number;
+  status:           "waiting" | "active" | "closed";
+  createdAt:        string;
 }
 
 export class MysqlAuctionRepository {
@@ -16,12 +17,13 @@ export class MysqlAuctionRepository {
   async save(auction: Auction): Promise<void> {
     await this.pool.execute(
       `INSERT INTO auctions
-         (id, product_name, lot_number, starting_price, duration_seconds, status, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+         (id, product_name, lot_number, product_image_url, starting_price, duration_seconds, status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         auction.id,
         auction.productName,
         auction.lotNumber,
+        auction.productImageUrl,
         auction.startingPrice,
         auction.durationSeconds,
         auction.status,
@@ -36,6 +38,7 @@ export class MysqlAuctionRepository {
          id,
          product_name     AS productName,
          lot_number       AS lotNumber,
+         product_image_url AS productImageUrl,
          starting_price   AS startingPrice,
          duration_seconds AS durationSeconds,
          status,
@@ -52,6 +55,7 @@ export class MysqlAuctionRepository {
          id,
          product_name     AS productName,
          lot_number       AS lotNumber,
+         product_image_url AS productImageUrl,
          starting_price   AS startingPrice,
          duration_seconds AS durationSeconds,
          status,
@@ -67,6 +71,7 @@ export class MysqlAuctionRepository {
   const [rows] = await this.pool.execute<any[]>(
     `SELECT id, product_name AS productName, lot_number AS lotNumber,
             starting_price AS startingPrice, duration_seconds AS durationSeconds,
+            product_image_url AS productImageUrl,
             status, created_at AS createdAt
      FROM auctions WHERE status = 'waiting'
      ORDER BY created_at ASC LIMIT 1`
@@ -81,6 +86,7 @@ export class MysqlAuctionRepository {
          id,
          product_name     AS productName,
          lot_number       AS lotNumber,
+         product_image_url AS productImageUrl,
          starting_price   AS startingPrice,
          duration_seconds AS durationSeconds,
          status,
