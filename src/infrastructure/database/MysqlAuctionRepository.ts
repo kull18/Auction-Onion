@@ -49,7 +49,7 @@ export class MysqlAuctionRepository {
     return rows as Auction[];
   }
 
-  async findActive(): Promise<Auction[] | null> {
+  async findActive(): Promise<Auction[]> {
     const [rows] = await this.pool.execute<any[]>(
       `SELECT
          id,
