@@ -240,16 +240,6 @@ private async handleRequest(req: IncomingMessage, res: ServerResponse): Promise<
       return;
     }
 
-    const activeAuctions = await this.auctionRepo.findActive();
-    if (activeAuctions.length > 0) {
-      res.writeHead(409);
-      res.end(JSON.stringify({
-        success: false,
-        error: "There is already an active auction. Close it before creating a new one."
-      }));
-      return;
-    }
-
     const auction = {
       id:              uuidv4(),
       productName:     productName as string,
