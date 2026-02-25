@@ -26,79 +26,120 @@ export class HttpApiServer {
     });
   }
 
-  private async handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    res.setHeader("Content-Type", "application/json");
-    res.setHeader("Access-Control-Allow-Origin", "*");
-    res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+private async handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  res.setHeader("Content-Type", "application/json");
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
 
-    if (req.method === "OPTIONS") { res.writeHead(204); res.end(); return; }
+  if (req.method === "OPTIONS") {
+    res.writeHead(204);
+    res.end();
+    return;
+  }
 
-    const url   = req.url?.split("?")[0] ?? "";
-    const route = `${req.method} ${url}`;
+  const url = req.url?.split("?")[0] ?? "";
+  const route = `${req.method} ${url}`;
+
+  try {
+
+    // ─────────────────────────────────────────────
+    // ✅ RUTAS ESPECÍFICAS PRIMERO
+    // ─────────────────────────────────────────────
+
+    if (route === "GET /participants") {
+      res.writeHead(200);
+      res.end(JSON.stringify({
+        success: true,
+        data: await this.getParticipantsUseCase.execute()
+      }));
+      return;
+    }
+
+    if (route === "GET /state") {
+      res.writeHead(200);
+      res.end(JSON.stringify({
+        success: true,
+        data: this.auctionService.getState()
+      }));
+      return;
+    }
+
+    if (route === "GET /result") {
+      res.writeHead(200);
+      res.end(JSON.stringify({
+        success: true,
+        data: await this.auctionResultRepo.findLatest()
+      }));
+      return;
+    }
+
+    if (route === "GET /auctions") {
+      res.writeHead(200);
+      res.end(JSON.stringify({
+        success: true,
+        data: await this.auctionRepo.findAll()
+      }));
+      return;
+    }
+
+    if (route === "GET /auctions/active") {
+      res.writeHead(200);
+      res.end(JSON.stringify({
+        success: true,
+        data: await this.auctionRepo.findActive()
+      }));
+      return;
+    }
+
+    if (route === "POST /auctions") {
+      await this.handleCreateAuction(req, res);
+      return;
+    }
+
+    if (route === "POST /avatar/upload") {
+      await this.handleAvatarUpload(req, res);
+      return;
+    }
+
     const auctionByIdMatch = url.match(/^\/auctions\/([^/]+)$/);
 
-    try {
-      if (req.method === "GET" && auctionByIdMatch) {
-        const auctionId = auctionByIdMatch[1];
-        const auction   = await this.auctionRepo.findById(auctionId);
-        if (!auction) {
-          res.writeHead(404);
-          res.end(JSON.stringify({ success: false, error: "Auction not found" }));
-        } else {
-          res.writeHead(200);
-          res.end(JSON.stringify({ success: true, data: auction }));
-        }
-        return;
+    if (req.method === "GET" && auctionByIdMatch) {
+      const auctionId = auctionByIdMatch[1];
+
+      const auction = await this.auctionRepo.findById(auctionId);
+
+      if (!auction) {
+        res.writeHead(404);
+        res.end(JSON.stringify({
+          success: false,
+          error: "Auction not found"
+        }));
+      } else {
+        res.writeHead(200);
+        res.end(JSON.stringify({
+          success: true,
+          data: auction
+        }));
       }
-
-      switch (route) {
-
-        case "GET /participants":
-          res.writeHead(200);
-          res.end(JSON.stringify({ success: true, data: await this.getParticipantsUseCase.execute() }));
-          break;
-
-        case "GET /state":
-          res.writeHead(200);
-          res.end(JSON.stringify({ success: true, data: this.auctionService.getState() }));
-          break;
-
-        case "GET /result":
-          res.writeHead(200);
-          res.end(JSON.stringify({ success: true, data: await this.auctionResultRepo.findLatest() }));
-          break;
-
-        case "GET /auctions":
-          res.writeHead(200);
-          res.end(JSON.stringify({ success: true, data: await this.auctionRepo.findAll() }));
-          break;
-
-        case "GET /auctions/active":
-          res.writeHead(200);
-          res.end(JSON.stringify({ success: true, data: await this.auctionRepo.findActive() }));
-          break;
-
-        case "POST /auctions":
-          await this.handleCreateAuction(req, res);
-          break;
-
-        case "POST /avatar/upload":
-          await this.handleAvatarUpload(req, res);
-          break;
-
-        default:
-          res.writeHead(404);
-          res.end(JSON.stringify({ success: false, error: "Route not found" }));
-      }
-    } catch (err) {
-      const isValidation = err instanceof ValidationError;
-      res.writeHead(isValidation ? 400 : 500);
-      res.end(JSON.stringify({
-        success: false,
-        error: err instanceof Error ? err.message : "Internal server error"
-      }));
+      return;
     }
+
+    res.writeHead(404);
+    res.end(JSON.stringify({
+      success: false,
+      error: "Route not found"
+    }));
+
+  } catch (err) {
+    const isValidation = err instanceof ValidationError;
+
+    res.writeHead(isValidation ? 400 : 500);
+    res.end(JSON.stringify({
+      success: false,
+      error: err instanceof Error ? err.message : "Internal server error"
+    }));
   }
+}
 
   // ── Handlers ──────────────────────────────────────────────────────────────
 
