@@ -140,8 +140,8 @@ export class HttpApiServer {
           throw new ValidationError("productName and lotNumber are required");
         }
 
-        const activeAuction = await this.auctionRepo.findActive();
-        if (activeAuction) {
+        const activeAuctions = await this.auctionRepo.findActive();
+        if (activeAuctions.length > 0) {
           res.writeHead(409);
           res.end(JSON.stringify({ success: false, error: "There is already an active auction." }));
           return;
@@ -199,8 +199,8 @@ export class HttpApiServer {
       return;
     }
 
-    const activeAuction = await this.auctionRepo.findActive();
-    if (activeAuction) {
+    const activeAuctions = await this.auctionRepo.findActive();
+    if (activeAuctions.length > 0) {
       res.writeHead(409);
       res.end(JSON.stringify({
         success: false,
