@@ -49,7 +49,7 @@ export class MysqlAuctionRepository {
     return rows as Auction[];
   }
 
-  async findActive(): Promise<Auction | null> {
+  async findActive(): Promise<Auction[] | null> {
     const [rows] = await this.pool.execute<any[]>(
       `SELECT
          id,
@@ -62,9 +62,9 @@ export class MysqlAuctionRepository {
          created_at       AS createdAt
        FROM auctions
        WHERE status = 'active'
-       LIMIT 1`
+      `
     );
-    return rows.length > 0 ? (rows[0] as Auction) : null;
+    return rows.length > 0 ? (rows as Auction[]) : []
   }
 
   async findWaiting(): Promise<Auction | null> {
