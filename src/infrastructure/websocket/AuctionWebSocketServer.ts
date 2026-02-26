@@ -93,25 +93,27 @@ private async handleDisconnect(ws: WebSocket): Promise<void> {
     }
 }
 
-  private async handleJoin(ws: WebSocket, msg: { userId: string; nickname: string; avatarUrl?: string; auctionId: string }): Promise<void> {
+private async handleJoin(ws: WebSocket, msg: { userId: string; nickname: string; avatarUrl?: string; auctionId: string }): Promise<void> {
     console.log("🔍 handleJoin called with:", JSON.stringify(msg));
     try {
       if (!msg.userId || !msg.nickname || !msg.auctionId) {
         throw new ValidationError("userId, nickname and auctionId are required");
       }
 
-      // Buscar subasta en BD
       const auction = await this.auctionRepo.findById(msg.auctionId);
       console.log("🔍 auction found:", auction);
+
       if (!auction) {
         return this.sendTo(ws, { type: "error", data: { message: `Auction ${msg.auctionId} not found` } });
       }
 
-      // Obtener o crear room
       let room = this.rooms.get(msg.auctionId);
+      console.log("🔍 room exists:", !!room);
+
       if (!room) {
         room = this.createRoom(msg.auctionId);
         this.rooms.set(msg.auctionId, room);
+        console.log("🔍 room created");
       }
 
       const totalConnected = room.clients.size + 1;
@@ -121,8 +123,8 @@ private async handleDisconnect(ws: WebSocket): Promise<void> {
         totalConnected,
         auction
       );
+      console.log("🔍 joinUseCase result:", JSON.stringify(result));
 
-      // Registrar sesión
       this.sessions.set(ws, { userId: msg.userId, nickname: msg.nickname, auctionId: msg.auctionId });
       room.clients.add(ws);
       console.log(`✅ ${msg.nickname} joined auction ${msg.auctionId}`);
@@ -130,11 +132,12 @@ private async handleDisconnect(ws: WebSocket): Promise<void> {
       this.sendTo(ws, result.stateEvent);
       this.broadcastToRoom(msg.auctionId, result.broadcastEvent);
 
-      // Arrancar si no está activa
+      console.log("🔍 shouldStartAuction:", result.shouldStartAuction);
       if (result.shouldStartAuction) {
         this.startAuction(msg.auctionId, auction, room);
       }
     } catch (err) {
+      console.error("❌ handleJoin error:", err);
       const message = err instanceof ValidationError ? err.message : "Join failed";
       this.sendTo(ws, { type: "error", data: { message } });
     }
