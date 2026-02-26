@@ -9,6 +9,11 @@ import { CloudinaryService } from "../cloudinary/CloudinaryService";
 import { ValidationError } from "../../shared/errors/AppErrors";
 
 export class HttpApiServer {
+
+  private toMySQLDate(date: Date): string {
+    return date.toISOString().slice(0, 19).replace('T', ' ');
+  }
+
   private readonly server: http.Server;
 
   constructor(
@@ -25,6 +30,9 @@ export class HttpApiServer {
       console.log(`🌐 HTTP API running on http://localhost:${port}`);
     });
   }
+
+
+  
 
 private async handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
   res.setHeader("Content-Type", "application/json");
@@ -152,6 +160,8 @@ private async handleRequest(req: IncomingMessage, res: ServerResponse): Promise<
     }
   }
 
+  
+
   // ── POST /auctions con imagen ──────────────────────────────────────────────
   private async handleCreateAuctionMultipart(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const busboy = (await import("busboy")).default;
@@ -181,18 +191,13 @@ private async handleRequest(req: IncomingMessage, res: ServerResponse): Promise<
           throw new ValidationError("productName and lotNumber are required");
         }
 
-        const activeAuctions = await this.auctionRepo.findActive();
-        if (activeAuctions.length > 0) {
-          res.writeHead(409);
-          res.end(JSON.stringify({ success: false, error: "There is already an active auction." }));
-          return;
-        }
-
         let productImageUrl: string | null = null;
         if (buffer) {
           const uploaded = await this.cloudinaryService.uploadProductImage(buffer, lotNumber);
           productImageUrl = uploaded.url;
         }
+
+        const createdAt = this.toMySQLDate(new Date())
 
         const auction = {
           id:              uuidv4(),
@@ -202,7 +207,7 @@ private async handleRequest(req: IncomingMessage, res: ServerResponse): Promise<
           startingPrice,
           durationSeconds,
           status:          "waiting" as const,
-          createdAt:       new Date().toISOString(),
+          createdAt:       createdAt,
         };
 
         await this.auctionRepo.save(auction);
@@ -240,6 +245,8 @@ private async handleRequest(req: IncomingMessage, res: ServerResponse): Promise<
       return;
     }
 
+    const createdAt = this.toMySQLDate(new Date());
+
     const auction = {
       id:              uuidv4(),
       productName:     productName as string,
@@ -248,7 +255,7 @@ private async handleRequest(req: IncomingMessage, res: ServerResponse): Promise<
       startingPrice:   Number(startingPrice   ?? 1000),
       durationSeconds: Number(durationSeconds ?? 120),
       status:          "waiting" as const,
-      createdAt:       new Date().toISOString(),
+      createdAt:       createdAt,
     };
 
     await this.auctionRepo.save(auction);
