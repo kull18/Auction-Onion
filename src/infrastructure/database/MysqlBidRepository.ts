@@ -6,10 +6,11 @@ export class MysqlBidRepository implements IBidRepository {
   constructor(private readonly pool: Pool) {}
 
   async save(bid: Bid): Promise<void> {
+    const toMysqlDate = (iso: string) => iso.slice(0, 19).replace('T', ' ');
     await this.pool.execute(
       `INSERT INTO bids (id, auction_id, user_id, amount, status, created_at)
        VALUES (?, ?, ?, ?, ?, ?)`,
-      [bid.id, bid.auctionId, bid.userId, bid.amount, bid.status, bid.createdAt]
+      [bid.id, bid.auctionId, bid.userId, bid.amount, bid.status, toMysqlDate(bid.createdAt)]
     );
   }
 
