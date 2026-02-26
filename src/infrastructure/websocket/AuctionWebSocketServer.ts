@@ -128,12 +128,12 @@ private async handleJoin(ws: WebSocket, msg: { userId: string; nickname: string;
           );
           if (lastBid) {
             room.service.applyBid(lastBid.userId, lastBid.nickname, lastBid.amount);
+            console.log("🔍 currentState after restore:", JSON.stringify(room.service.getState()));
           }
           // Arrancar timer para continuar la subasta
           this.startTimer(msg.auctionId, room);
         }
       }
-      console.log("🔍 currentState after restore:", JSON.stringify(room.service.getState()));
 
       const totalConnected = room.clients.size + 1;
       const result = await this.joinUseCase.execute(
