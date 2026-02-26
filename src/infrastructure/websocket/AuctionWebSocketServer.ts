@@ -94,46 +94,77 @@ private async handleDisconnect(ws: WebSocket): Promise<void> {
 }
 
 private async handleJoin(ws: WebSocket, msg: { userId: string; nickname: string; avatarUrl?: string; auctionId: string }): Promise<void> {
-    console.log("🔍 handleJoin called with:", JSON.stringify(msg));
     try {
       if (!msg.userId || !msg.nickname || !msg.auctionId) {
         throw new ValidationError("userId, nickname and auctionId are required");
       }
 
       const auction = await this.auctionRepo.findById(msg.auctionId);
-      console.log("🔍 auction found:", auction);
-
       if (!auction) {
         return this.sendTo(ws, { type: "error", data: { message: `Auction ${msg.auctionId} not found` } });
       }
 
-      let room = this.rooms.get(msg.auctionId);
-      console.log("🔍 room exists:", !!room);
+      // No permitir unirse a subastas cerradas
+      if (auction.status === "closed") {
+        return this.sendTo(ws, { type: "error", data: { message: "Auction is already closed" } });
+      }
 
+      // Obtener o crear room
+      let room = this.rooms.get(msg.auctionId);
       if (!room) {
         room = this.createRoom(msg.auctionId);
         this.rooms.set(msg.auctionId, room);
-        console.log("🔍 room created");
+
+        // Si la subasta ya estaba activa (server reinició), restaurar estado desde BD
+        if (auction.status === "active") {
+          const lastBid = await this.auctionRepo.findLastBid(msg.auctionId);
+          room.service.start(
+            auction.id,
+            auction.productName,
+            auction.lotNumber,
+            auction.productImageUrl,
+            lastBid ? lastBid.amount : parseFloat(auction.startingPrice as any),
+            auction.durationSeconds  // timeRemaining real no lo sabemos, usamos duration
+          );
+          if (lastBid) {
+            room.service.applyBid(lastBid.userId, lastBid.nickname, lastBid.amount);
+          }
+          // Arrancar timer para continuar la subasta
+          this.startTimer(msg.auctionId, room);
+        }
       }
 
       const totalConnected = room.clients.size + 1;
-
       const result = await this.joinUseCase.execute(
         { userId: msg.userId, nickname: msg.nickname, avatarUrl: msg.avatarUrl, auctionId: msg.auctionId },
         totalConnected,
         auction
       );
-      console.log("🔍 joinUseCase result:", JSON.stringify(result));
 
       this.sessions.set(ws, { userId: msg.userId, nickname: msg.nickname, auctionId: msg.auctionId });
       room.clients.add(ws);
       console.log(`✅ ${msg.nickname} joined auction ${msg.auctionId}`);
 
-      this.sendTo(ws, result.stateEvent);
+      // Enviar estado ACTUAL (con precio real si ya está activa)
+      const currentState = room.service.getState();
+      this.sendTo(ws, {
+        type: "auction_state",
+        data: {
+          auctionId:       auction.id,
+          product:         auction.productName,
+          lotNumber:       auction.lotNumber,
+          productImageUrl: auction.productImageUrl,
+          currentPrice:    currentState.currentPrice || parseFloat(auction.startingPrice as any),
+          leaderId:        currentState.leaderId,
+          leaderNickname:  currentState.leaderNickname,
+          timeRemaining:   currentState.timeRemaining,
+          isActive:        currentState.isActive,
+        },
+      });
       this.broadcastToRoom(msg.auctionId, result.broadcastEvent);
 
-      console.log("🔍 shouldStartAuction:", result.shouldStartAuction);
-      if (result.shouldStartAuction) {
+      // Arrancar solo si status es waiting
+      if (auction.status === "waiting") {
         this.startAuction(msg.auctionId, auction, room);
       }
     } catch (err) {
@@ -141,6 +172,35 @@ private async handleJoin(ws: WebSocket, msg: { userId: string; nickname: string;
       const message = err instanceof ValidationError ? err.message : "Join failed";
       this.sendTo(ws, { type: "error", data: { message } });
     }
+  }
+
+  // ── Timer separado para restaurar subastas activas ─────────
+  private startTimer(auctionId: string, room: AuctionRoom): void {
+    if (room.timer) return; // ya tiene timer
+    room.timer = setInterval(async () => {
+      room.service.decrementTimer();
+      const current = room.service.getState();
+
+      if (room.service.shouldBroadcastTick()) {
+        this.broadcastToRoom(auctionId, {
+          type: "timer_tick",
+          data: { auctionId, timeRemaining: current.timeRemaining }
+        });
+      }
+
+      if (room.service.isTimeUp()) {
+        clearInterval(room.timer!);
+        room.timer = null;
+        try {
+          const closedEvent = await room.closeUseCase.execute();
+          this.auctionRepo.updateStatus(auctionId, "closed").catch(console.error);
+          this.broadcastToRoom(auctionId, closedEvent);
+          this.rooms.delete(auctionId);
+        } catch (err) {
+          console.error("Error closing auction:", err);
+        }
+      }
+    }, 1000);
   }
 
   private async handleBid(ws: WebSocket, msg: { amount: number; auctionId: string }): Promise<void> {
