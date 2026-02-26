@@ -7,8 +7,8 @@ import {
 
 export class MysqlParticipantRepository implements IParticipantRepository {
   constructor(private readonly pool: Pool) {}
-
-  async upsert(participant: Participant): Promise<void> {
+async upsert(participant: Participant): Promise<void> {
+    const connectedAt = new Date().toISOString().slice(0, 19).replace('T', ' ');
     await this.pool.execute(
       `INSERT INTO participants (id, nickname, avatar_url, connected_at, is_active)
        VALUES (?, ?, ?, ?, 1)
@@ -17,9 +17,9 @@ export class MysqlParticipantRepository implements IParticipantRepository {
          connected_at    = VALUES(connected_at),
          disconnected_at = NULL,
          is_active       = 1`,
-      [participant.id, participant.nickname, participant.avatarUrl, participant.connectedAt]
+      [participant.id, participant.nickname, participant.avatarUrl, connectedAt]
     );
-  }
+}
 
   async disconnect(id: string): Promise<void> {
     await this.pool.execute(
