@@ -7,6 +7,7 @@ import { IAuctionResultRepository } from "../../domain/repositories/IAuctionResu
 import { MysqlAuctionRepository } from "../database/MysqlAuctionRepository";
 import { CloudinaryService } from "../cloudinary/CloudinaryService";
 import { ValidationError } from "../../shared/errors/AppErrors";
+import { MysqlBidRepository } from "../database/MysqlBidRepository";
 
 export class HttpApiServer {
 
@@ -23,7 +24,8 @@ export class HttpApiServer {
     private readonly auctionService:          AuctionDomainService,
     private readonly auctionResultRepo:       IAuctionResultRepository,
     private readonly auctionRepo:             MysqlAuctionRepository,
-    private readonly cloudinaryService:       CloudinaryService
+    private readonly cloudinaryService:       CloudinaryService,
+    private readonly bidRepo:                 MysqlBidRepository
   ) {
     this.server = http.createServer((req, res) => this.handleRequest(req, res));
     this.server.listen(port, () => {
@@ -108,6 +110,15 @@ private async handleRequest(req: IncomingMessage, res: ServerResponse): Promise<
       await this.handleAvatarUpload(req, res);
       return;
     }
+
+    const auctionBidsMatch = url.match(/^\/auctions\/([^/]+)\/bids$/);
+if (req.method === "GET" && auctionBidsMatch) {
+    const auctionId = auctionBidsMatch[1];
+    const bids = await this.bidRepo.findAcceptedByAuction(auctionId);
+    res.writeHead(200);
+    res.end(JSON.stringify({ success: true, data: bids }));
+    return;
+}
 
     const auctionByIdMatch = url.match(/^\/auctions\/([^/]+)$/);
 

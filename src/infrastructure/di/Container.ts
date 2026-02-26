@@ -25,10 +25,10 @@ export function bootstrap(): void {
   const disconnectUseCase = new DisconnectParticipantUseCase(participantRepo);
   const getParticipants   = new GetParticipantsUseCase(participantRepo);
   const uploadAvatar      = new UploadAvatarUseCase(cloudinaryService, participantRepo);
-
+  const bidRepo           = new MysqlBidRepository(pool);
   // WS server recibe el pool para crear rooms dinámicamente
   new AuctionWebSocketServer(8080, joinUseCase, disconnectUseCase, auctionRepo, pool);
 
   // HTTP server sin auctionDomainService global (ya no hay uno solo)
-  new HttpApiServer(3000, getParticipants, uploadAvatar, auctionDomainService, auctionResultRepo, auctionRepo, cloudinaryService);
+  new HttpApiServer(3000, getParticipants, uploadAvatar, auctionDomainService, auctionResultRepo, auctionRepo, cloudinaryService, bidRepo);
 }

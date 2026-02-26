@@ -14,6 +14,19 @@ export class MysqlBidRepository implements IBidRepository {
     );
   }
 
+  async findAcceptedByAuction(auctionId: string): Promise<{ bidId: string; userId: string; nickname: string; avatarUrl: string | null; amount: number; createdAt: string }[]> {
+    const [rows] = await this.pool.execute<any[]>(
+        `SELECT b.id AS bidId, b.user_id AS userId, p.nickname, p.avatar_url AS avatarUrl,
+                b.amount, b.created_at AS createdAt
+         FROM bids b
+         JOIN participants p ON p.id = b.user_id
+         WHERE b.auction_id = ? AND b.status = 'accepted'
+         ORDER BY b.amount DESC`,
+        [auctionId]
+    );
+    return rows;
+}
+
   async countAccepted(): Promise<number> {
     const [rows] = await this.pool.execute<any[]>(
       `SELECT COUNT(*) AS total FROM bids WHERE status = 'accepted'`
