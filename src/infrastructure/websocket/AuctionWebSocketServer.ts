@@ -94,6 +94,7 @@ private async handleDisconnect(ws: WebSocket): Promise<void> {
 }
 
   private async handleJoin(ws: WebSocket, msg: { userId: string; nickname: string; avatarUrl?: string; auctionId: string }): Promise<void> {
+    console.log("🔍 handleJoin called with:", JSON.stringify(msg));
     try {
       if (!msg.userId || !msg.nickname || !msg.auctionId) {
         throw new ValidationError("userId, nickname and auctionId are required");
@@ -101,6 +102,7 @@ private async handleDisconnect(ws: WebSocket): Promise<void> {
 
       // Buscar subasta en BD
       const auction = await this.auctionRepo.findById(msg.auctionId);
+      console.log("🔍 auction found:", auction);
       if (!auction) {
         return this.sendTo(ws, { type: "error", data: { message: `Auction ${msg.auctionId} not found` } });
       }
