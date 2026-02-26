@@ -5,8 +5,6 @@ import { MysqlAuctionResultRepository } from "../database/MysqlAuctionResultRepo
 import { MysqlAuctionRepository } from "../database/MysqlAuctionRepository";
 import { AuctionDomainService } from "../../domain/services/AuctionDomainService";
 import { JoinAuctionUseCase } from "../../application/use-cases/JoinAuctionUseCase";
-import { PlaceBidUseCase } from "../../application/use-cases/PlaceBidUseCase";
-import { CloseAuctionUseCase } from "../../application/use-cases/CloseAuctionUseCase";
 import { DisconnectParticipantUseCase } from "../../application/use-cases/DisconnectParticipantUseCase";
 import { GetParticipantsUseCase } from "../../application/use-cases/GetParticipantsUseCase";
 import { UploadAvatarUseCase } from "../../application/use-cases/UploadAvatarUseCase";
@@ -15,28 +13,22 @@ import { AuctionWebSocketServer } from "../websocket/AuctionWebSocketServer";
 import { HttpApiServer } from "../http/HttpApiServer";
 
 export function bootstrap(): void {
-  // ── Infrastructure: MySQL ───────────────────────────────────────────────────
   const pool              = getDatabase();
   const participantRepo   = new MysqlParticipantRepository(pool);
-  const bidRepo           = new MysqlBidRepository(pool);
   const auctionResultRepo = new MysqlAuctionResultRepository(pool);
   const auctionRepo       = new MysqlAuctionRepository(pool);
-
-  // ── Infrastructure: Cloudinary ──────────────────────────────────────────────
   const cloudinaryService = new CloudinaryService();
 
-  // ── Domain ──────────────────────────────────────────────────────────────────
+  // Use cases compartidos (no dependen de subasta específica)
   const auctionDomainService = new AuctionDomainService();
+  const joinUseCase       = new JoinAuctionUseCase(participantRepo, auctionDomainService);
+  const disconnectUseCase = new DisconnectParticipantUseCase(participantRepo);
+  const getParticipants   = new GetParticipantsUseCase(participantRepo);
+  const uploadAvatar      = new UploadAvatarUseCase(cloudinaryService, participantRepo);
 
-  // ── Application: Use cases ──────────────────────────────────────────────────
-  const joinUseCase         = new JoinAuctionUseCase(participantRepo, auctionDomainService);
-  const placeBidUseCase     = new PlaceBidUseCase(bidRepo, auctionDomainService);
-  const closeUseCase        = new CloseAuctionUseCase(auctionResultRepo, bidRepo, participantRepo, auctionDomainService);
-  const disconnectUseCase   = new DisconnectParticipantUseCase(participantRepo);
-  const getParticipants     = new GetParticipantsUseCase(participantRepo);
-  const uploadAvatarUseCase = new UploadAvatarUseCase(cloudinaryService, participantRepo);
+  // WS server recibe el pool para crear rooms dinámicamente
+  new AuctionWebSocketServer(8080, joinUseCase, disconnectUseCase, auctionRepo, pool);
 
-  // ── Infrastructure: Servers ─────────────────────────────────────────────────
-  new AuctionWebSocketServer(8080, joinUseCase, placeBidUseCase, closeUseCase, disconnectUseCase, auctionDomainService, auctionRepo);
-  new HttpApiServer(3000, getParticipants, uploadAvatarUseCase, auctionDomainService, auctionResultRepo, auctionRepo, cloudinaryService);
+  // HTTP server sin auctionDomainService global (ya no hay uno solo)
+  new HttpApiServer(3000, getParticipants, uploadAvatar, auctionDomainService, auctionResultRepo, auctionRepo, cloudinaryService);
 }

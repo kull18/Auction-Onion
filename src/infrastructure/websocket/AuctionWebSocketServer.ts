@@ -4,28 +4,41 @@ import { PlaceBidUseCase } from "../../application/use-cases/PlaceBidUseCase";
 import { CloseAuctionUseCase } from "../../application/use-cases/CloseAuctionUseCase";
 import { DisconnectParticipantUseCase } from "../../application/use-cases/DisconnectParticipantUseCase";
 import { AuctionDomainService } from "../../domain/services/AuctionDomainService";
-import { MysqlAuctionRepository } from "../database/MysqlAuctionRepository";
+import { MysqlAuctionRepository, Auction } from "../database/MysqlAuctionRepository";
+import { MysqlBidRepository } from "../database/MysqlBidRepository";
+import { MysqlAuctionResultRepository } from "../database/MysqlAuctionResultRepository";
+import { MysqlParticipantRepository } from "../database/MysqlParticipantRepository";
 import { ServerEvent } from "../../application/dtos/AuctionDtos";
 import { ValidationError } from "../../shared/errors/AppErrors";
+import { Pool } from "mysql2/promise";
 
+// ── Sesión por cliente ─────────────────────────────────────────
 interface ClientSession {
-  userId:   string;
-  nickname: string;
+  userId:    string;
+  nickname:  string;
+  auctionId: string;   // ← cada cliente sabe a qué subasta pertenece
+}
+
+// ── Estado de una subasta en memoria ──────────────────────────
+interface AuctionRoom {
+  service:        AuctionDomainService;
+  timer:          ReturnType<typeof setInterval> | null;
+  placeBidUseCase: PlaceBidUseCase;
+  closeUseCase:   CloseAuctionUseCase;
+  clients:        Set<WebSocket>;   // clientes en esta subasta
 }
 
 export class AuctionWebSocketServer {
   private readonly wss: WebSocketServer;
-  private readonly clients = new Map<WebSocket, ClientSession>();
-  private auctionTimer: ReturnType<typeof setInterval> | null = null;
+  private readonly sessions = new Map<WebSocket, ClientSession>();
+  private readonly rooms    = new Map<string, AuctionRoom>();  // auctionId → room
 
   constructor(
-    port: number,
-    private readonly joinUseCase:       JoinAuctionUseCase,
-    private readonly placeBidUseCase:   PlaceBidUseCase,
-    private readonly closeUseCase:      CloseAuctionUseCase,
+    port:                              number,
+    private readonly joinUseCase:      JoinAuctionUseCase,
     private readonly disconnectUseCase: DisconnectParticipantUseCase,
-    private readonly auctionService:    AuctionDomainService,
-    private readonly auctionRepo:       MysqlAuctionRepository
+    private readonly auctionRepo:      MysqlAuctionRepository,
+    private readonly pool:             Pool   // para crear use cases por subasta
   ) {
     this.wss = new WebSocketServer({ port });
     this.wss.on("connection", (ws) => this.handleConnection(ws));
@@ -60,36 +73,60 @@ export class AuctionWebSocketServer {
   }
 
   private async handleDisconnect(ws: WebSocket): Promise<void> {
-    const session = this.clients.get(ws);
+    const session = this.sessions.get(ws);
     if (!session) return;
-    this.clients.delete(ws);
-    const event = await this.disconnectUseCase.execute(session.userId, this.clients.size);
-    console.log(`❌ ${session.nickname} disconnected`);
-    this.broadcast(event);
+
+    this.sessions.delete(ws);
+
+    // Remover de la room
+    const room = this.rooms.get(session.auctionId);
+    if (room) {
+      room.clients.delete(ws);
+      const totalConnected = room.clients.size;
+      const event = await this.disconnectUseCase.execute(session.userId, totalConnected);
+      console.log(`❌ ${session.nickname} left auction ${session.auctionId}`);
+      this.broadcastToRoom(session.auctionId, { ...event, data: { ...event.data, auctionId: session.auctionId } });
+    }
   }
 
-  private async handleJoin(ws: WebSocket, msg: { userId: string; nickname: string; avatarUrl?: string }): Promise<void> {
+  private async handleJoin(ws: WebSocket, msg: { userId: string; nickname: string; avatarUrl?: string; auctionId: string }): Promise<void> {
     try {
-      if (!msg.userId || !msg.nickname) throw new ValidationError("userId and nickname are required");
+      if (!msg.userId || !msg.nickname || !msg.auctionId) {
+        throw new ValidationError("userId, nickname and auctionId are required");
+      }
+
+      // Buscar subasta en BD
+      const auction = await this.auctionRepo.findById(msg.auctionId);
+      if (!auction) {
+        return this.sendTo(ws, { type: "error", data: { message: `Auction ${msg.auctionId} not found` } });
+      }
+
+      // Obtener o crear room
+      let room = this.rooms.get(msg.auctionId);
+      if (!room) {
+        room = this.createRoom(msg.auctionId);
+        this.rooms.set(msg.auctionId, room);
+      }
+
+      const totalConnected = room.clients.size + 1;
 
       const result = await this.joinUseCase.execute(
-        { userId: msg.userId, nickname: msg.nickname, avatarUrl: msg.avatarUrl },
-        this.clients.size + 1
+        { userId: msg.userId, nickname: msg.nickname, avatarUrl: msg.avatarUrl, auctionId: msg.auctionId },
+        totalConnected,
+        auction
       );
 
-      this.clients.set(ws, { userId: msg.userId, nickname: msg.nickname });
-      console.log(`✅ ${msg.nickname} (${msg.userId}) joined`);
+      // Registrar sesión
+      this.sessions.set(ws, { userId: msg.userId, nickname: msg.nickname, auctionId: msg.auctionId });
+      room.clients.add(ws);
+      console.log(`✅ ${msg.nickname} joined auction ${msg.auctionId}`);
 
       this.sendTo(ws, result.stateEvent);
-      this.broadcast(result.broadcastEvent);
+      this.broadcastToRoom(msg.auctionId, result.broadcastEvent);
 
+      // Arrancar si no está activa
       if (result.shouldStartAuction) {
-        const auction = await this.auctionRepo.findWaiting();
-        if (auction) {
-          this.startAuction(auction.id, auction.productName, auction.lotNumber);
-        } else {
-          this.startAuction(null, "Subasta en Vivo", "0000");
-        }
+        this.startAuction(msg.auctionId, auction, room);
       }
     } catch (err) {
       const message = err instanceof ValidationError ? err.message : "Join failed";
@@ -97,20 +134,23 @@ export class AuctionWebSocketServer {
     }
   }
 
-  private async handleBid(ws: WebSocket, msg: { amount: number }): Promise<void> {
-    const session = this.clients.get(ws);
+  private async handleBid(ws: WebSocket, msg: { amount: number; auctionId: string }): Promise<void> {
+    const session = this.sessions.get(ws);
     if (!session) return this.sendTo(ws, { type: "error", data: { message: "Not authenticated" } });
 
+    const room = this.rooms.get(session.auctionId);
+    if (!room) return this.sendTo(ws, { type: "error", data: { message: "Auction room not found" } });
+
     try {
-      const result = await this.placeBidUseCase.execute(
-        { amount: msg.amount },
+      const result = await room.placeBidUseCase.execute(
+        { amount: msg.amount, auctionId: session.auctionId },
         session.userId,
         session.nickname
       );
 
       if (result.accepted && result.broadcastEvent) {
-        console.log(`💰 Bid accepted: ${session.nickname} -> $${msg.amount}`);
-        this.broadcast(result.broadcastEvent);
+        console.log(`💰 Bid accepted: ${session.nickname} -> $${msg.amount} on auction ${session.auctionId}`);
+        this.broadcastToRoom(session.auctionId, result.broadcastEvent);
       } else if (result.rejectEvent) {
         this.sendTo(ws, result.rejectEvent);
       }
@@ -119,12 +159,40 @@ export class AuctionWebSocketServer {
     }
   }
 
-  private startAuction(auctionId: string | null, productName: string, lotNumber: string): void {
-    this.auctionService.start(auctionId ?? "", productName, lotNumber);
-    console.log(`🏁 Auction started! Product: ${productName} (Lot #${lotNumber})`);
+  // ── Crea use cases independientes por subasta ──────────────
+  private createRoom(auctionId: string): AuctionRoom {
+    const { MysqlBidRepository } = require("../database/MysqlBidRepository");
+    const { MysqlAuctionResultRepository } = require("../database/MysqlAuctionResultRepository");
+    const { MysqlParticipantRepository } = require("../database/MysqlParticipantRepository");
+    const { PlaceBidUseCase } = require("../../application/use-cases/PlaceBidUseCase");
+    const { CloseAuctionUseCase } = require("../../application/use-cases/CloseAuctionUseCase");
 
-    const state = this.auctionService.getState();
-    this.broadcast({
+    const service           = new AuctionDomainService();
+    const bidRepo           = new MysqlBidRepository(this.pool);
+    const auctionResultRepo = new MysqlAuctionResultRepository(this.pool);
+    const participantRepo   = new MysqlParticipantRepository(this.pool);
+    const placeBidUseCase   = new PlaceBidUseCase(bidRepo, service);
+    const closeUseCase      = new CloseAuctionUseCase(auctionResultRepo, bidRepo, participantRepo, service);
+
+    return { service, timer: null, placeBidUseCase, closeUseCase, clients: new Set() };
+  }
+
+  private startAuction(auctionId: string, auction: Auction, room: AuctionRoom): void {
+    room.service.start(
+      auction.id,
+      auction.productName,
+      auction.lotNumber,
+      auction.productImageUrl,
+      auction.startingPrice,
+      auction.durationSeconds
+    );
+
+    // Actualizar status en BD
+    this.auctionRepo.updateStatus(auctionId, "active").catch(console.error);
+    console.log(`🏁 Auction started: ${auction.productName} (${auctionId})`);
+
+    const state = room.service.getState();
+    this.broadcastToRoom(auctionId, {
       type: "auction_started",
       data: {
         auctionId:       state.auctionId,
@@ -135,21 +203,26 @@ export class AuctionWebSocketServer {
       },
     });
 
-    this.auctionTimer = setInterval(async () => {
-      this.auctionService.decrementTimer();
-      const current = this.auctionService.getState();
+    room.timer = setInterval(async () => {
+      room.service.decrementTimer();
+      const current = room.service.getState();
 
-      if (this.auctionService.shouldBroadcastTick()) {
-        this.broadcast({ type: "timer_tick", data: { timeRemaining: current.timeRemaining } });
+      if (room.service.shouldBroadcastTick()) {
+        this.broadcastToRoom(auctionId, {
+          type: "timer_tick",
+          data: { auctionId, timeRemaining: current.timeRemaining }
+        });
       }
 
-      if (this.auctionService.isTimeUp()) {
-        clearInterval(this.auctionTimer!);
-        this.auctionTimer = null;
+      if (room.service.isTimeUp()) {
+        clearInterval(room.timer!);
+        room.timer = null;
         try {
-          const closedEvent = await this.closeUseCase.execute();
-          console.log(`🏆 Winner: ${closedEvent.data.winnerNickname} - $${closedEvent.data.finalPrice}`);
-          this.broadcast(closedEvent);
+          const closedEvent = await room.closeUseCase.execute();
+          console.log(`🏆 Auction ${auctionId} closed - Winner: ${closedEvent.data.winnerNickname}`);
+          this.auctionRepo.updateStatus(auctionId, "closed").catch(console.error);
+          this.broadcastToRoom(auctionId, closedEvent);
+          this.rooms.delete(auctionId);  // limpiar room
         } catch (err) {
           console.error("Error closing auction:", err);
         }
@@ -157,9 +230,12 @@ export class AuctionWebSocketServer {
     }, 1000);
   }
 
-  private broadcast(event: ServerEvent): void {
+  // ── Broadcast solo a clientes de una subasta ───────────────
+  private broadcastToRoom(auctionId: string, event: ServerEvent): void {
+    const room = this.rooms.get(auctionId);
+    if (!room) return;
     const msg = JSON.stringify(event);
-    this.wss.clients.forEach((client) => {
+    room.clients.forEach((client) => {
       if (client.readyState === WebSocket.OPEN) client.send(msg);
     });
   }

@@ -4,7 +4,6 @@ import { IAuctionResultRepository } from "../../domain/repositories/IAuctionResu
 import { IBidRepository } from "../../domain/repositories/IBidRepository";
 import { IParticipantRepository } from "../../domain/repositories/IParticipantRepository";
 import { AuctionDomainService } from "../../domain/services/AuctionDomainService";
-import { AUCTION_CONFIG } from "../../domain/entities/AuctionState";
 import { AuctionClosedDto } from "../dtos/AuctionDtos";
 
 export class CloseAuctionUseCase {
@@ -25,7 +24,7 @@ export class CloseAuctionUseCase {
     await this.auctionResultRepo.save(
       createAuctionResult(
         uuidv4(),
-        state.auctionId!, 
+        state.auctionId!,
         state.leaderId,
         state.currentPrice,
         totalBids,
@@ -37,10 +36,11 @@ export class CloseAuctionUseCase {
     return {
       type: "auction_closed",
       data: {
+        auctionId:         state.auctionId!,
         winnerId:          state.leaderId,
         winnerNickname:    state.leaderNickname,
         finalPrice:        state.currentPrice,
-        product:           AUCTION_CONFIG.PRODUCT_NAME,
+        product:           state.productName ?? "",
         totalBids,
         totalParticipants,
       },

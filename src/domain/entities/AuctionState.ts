@@ -1,7 +1,8 @@
 export interface AuctionState {
   auctionId:       string | null;
-  productName:     string | null;    // ← nuevo
-  lotNumber:       string | null;    // ← nuevo
+  productName:     string | null;
+  lotNumber:       string | null;
+  productImageUrl: string | null;
   currentPrice:    number;
   leaderId:        string | null;
   leaderNickname:  string | null;
@@ -11,24 +12,21 @@ export interface AuctionState {
 }
 
 export const AUCTION_CONFIG = {
-  DURATION_SECONDS: 120,
-  BID_INCREMENT: 10,
-  STARTING_PRICE: 1000,
-  EXTEND_THRESHOLD_SECONDS: 30,
-  PRODUCT_NAME: "Reloj Chrono-Master",
-  LOT_NUMBER: "4421",
+  BID_INCREMENT:             10,
+  EXTEND_THRESHOLD_SECONDS:  30,
 } as const;
 
 export function createInitialAuctionState(): AuctionState {
   return {
-    auctionId:      null,
-    productName:    null,            // ← nuevo
-    lotNumber:      null,            // ← nuevo
-    currentPrice:   AUCTION_CONFIG.STARTING_PRICE,
-    leaderId:       null,
-    leaderNickname: null,
-    timeRemaining:  AUCTION_CONFIG.DURATION_SECONDS,
-    isActive:       false,
-    startedAt:      null,
+    auctionId:       null,
+    productName:     null,
+    lotNumber:       null,
+    productImageUrl: null,
+    currentPrice:    0,
+    leaderId:        null,
+    leaderNickname:  null,
+    timeRemaining:   0,
+    isActive:        false,
+    startedAt:       null,
   };
 }

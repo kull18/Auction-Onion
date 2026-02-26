@@ -26,7 +26,7 @@ export class PlaceBidUseCase {
         accepted: false,
         rejectEvent: {
           type: "bid_rejected",
-          data: { reason: validation.reason!, currentPrice: state.currentPrice },
+          data: { auctionId: dto.auctionId, reason: validation.reason!, currentPrice: state.currentPrice },
         },
       };
     }
@@ -43,6 +43,7 @@ export class PlaceBidUseCase {
       broadcastEvent: {
         type: "bid_accepted",
         data: {
+          auctionId:     dto.auctionId,
           bidId:         bid.id,
           userId,
           nickname,

@@ -1,9 +1,9 @@
 import { AuctionState, AUCTION_CONFIG, createInitialAuctionState } from "../entities/AuctionState";
 
 export interface BidValidationResult {
-  valid: boolean;
+  valid:          boolean;
   expectedAmount: number;
-  reason?: string;
+  reason?:        string;
 }
 
 export class AuctionDomainService {
@@ -13,16 +13,25 @@ export class AuctionDomainService {
     return { ...this.state };
   }
 
-start(auctionId: string, productName: string, lotNumber: string): void {
-  this.state = {
-    ...this.state,
-    auctionId,
-    productName,
-    lotNumber,
-    isActive:      true,
-    startedAt:     new Date().toISOString(),
-    timeRemaining: AUCTION_CONFIG.DURATION_SECONDS,
-  };
+  start(
+    auctionId:       string,
+    productName:     string,
+    lotNumber:       string,
+    productImageUrl: string | null,
+    startingPrice:   number,
+    durationSeconds: number
+  ): void {
+    this.state = {
+      ...this.state,
+      auctionId,
+      productName,
+      lotNumber,
+      productImageUrl,
+      currentPrice:  startingPrice,
+      isActive:      true,
+      startedAt:     new Date().toISOString(),
+      timeRemaining: durationSeconds,
+    };
   }
 
   close(): void {
@@ -61,8 +70,8 @@ start(auctionId: string, productName: string, lotNumber: string): void {
   applyBid(userId: string, nickname: string, amount: number): void {
     this.state = {
       ...this.state,
-      currentPrice: amount,
-      leaderId: userId,
+      currentPrice:   amount,
+      leaderId:       userId,
       leaderNickname: nickname,
     };
   }

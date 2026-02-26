@@ -4,10 +4,12 @@ export interface JoinDto {
   userId:    string;
   nickname:  string;
   avatarUrl?: string;
+  auctionId: string;   // ← NUEVO: cliente especifica a qué subasta se une
 }
 
 export interface PlaceBidDto {
-  amount: number;
+  amount:    number;
+  auctionId: string;   // ← NUEVO
 }
 
 // ── Outbound DTOs (server → client) ─────────────────────────────────────────
@@ -15,17 +17,18 @@ export interface PlaceBidDto {
 export interface AuctionStateDto {
   type: "auction_state";
   data: {
-    product:        string;
-    lotNumber:      string;
-    currentPrice:   number;
-    leaderId:       string | null;
-    leaderNickname: string | null;
-    timeRemaining:  number;
-    isActive:       boolean;
+    auctionId:       string;
+    product:         string;
+    lotNumber:       string;
+    productImageUrl: string | null;
+    currentPrice:    number;
+    leaderId:        string | null;
+    leaderNickname:  string | null;
+    timeRemaining:   number;
+    isActive:        boolean;
   };
 }
 
-// ── ACTUALIZADO: auction_started con datos completos ─────────────────────────
 export interface AuctionStartedDto {
   type: "auction_started";
   data: {
@@ -40,6 +43,7 @@ export interface AuctionStartedDto {
 export interface BidAcceptedDto {
   type: "bid_accepted";
   data: {
+    auctionId:     string;   // ← NUEVO
     bidId:         string;
     userId:        string;
     nickname:      string;
@@ -51,17 +55,18 @@ export interface BidAcceptedDto {
 
 export interface BidRejectedDto {
   type: "bid_rejected";
-  data: { reason: string; currentPrice: number };
+  data: { auctionId: string; reason: string; currentPrice: number };  // ← auctionId
 }
 
 export interface TimerTickDto {
   type: "timer_tick";
-  data: { timeRemaining: number };
+  data: { auctionId: string; timeRemaining: number };  // ← auctionId
 }
 
 export interface AuctionClosedDto {
   type: "auction_closed";
   data: {
+    auctionId:         string;   // ← NUEVO
     winnerId:          string | null;
     winnerNickname:    string | null;
     finalPrice:        number;
@@ -73,12 +78,12 @@ export interface AuctionClosedDto {
 
 export interface ParticipantJoinedDto {
   type: "participant_joined";
-  data: { userId: string; nickname: string; totalConnected: number };
+  data: { auctionId: string; userId: string; nickname: string; totalConnected: number };
 }
 
 export interface ParticipantLeftDto {
   type: "participant_left";
-  data: { userId: string; totalConnected: number };
+  data: { auctionId: string; userId: string; totalConnected: number };
 }
 
 export interface ErrorDto {
