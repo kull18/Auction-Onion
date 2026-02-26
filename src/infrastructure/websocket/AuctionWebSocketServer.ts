@@ -133,6 +133,7 @@ private async handleJoin(ws: WebSocket, msg: { userId: string; nickname: string;
           this.startTimer(msg.auctionId, room);
         }
       }
+      console.log("🔍 currentState after restore:", JSON.stringify(room.service.getState()));
 
       const totalConnected = room.clients.size + 1;
       const result = await this.joinUseCase.execute(
