@@ -72,22 +72,25 @@ export class AuctionWebSocketServer {
     }
   }
 
-  private async handleDisconnect(ws: WebSocket): Promise<void> {
+private async handleDisconnect(ws: WebSocket): Promise<void> {
     const session = this.sessions.get(ws);
     if (!session) return;
 
     this.sessions.delete(ws);
 
-    // Remover de la room
     const room = this.rooms.get(session.auctionId);
     if (room) {
-      room.clients.delete(ws);
-      const totalConnected = room.clients.size;
-      const event = await this.disconnectUseCase.execute(session.userId, totalConnected);
-      console.log(`❌ ${session.nickname} left auction ${session.auctionId}`);
-      this.broadcastToRoom(session.auctionId, { ...event, data: { ...event.data, auctionId: session.auctionId } });
+        room.clients.delete(ws);
+        const totalConnected = room.clients.size;
+        const event = await this.disconnectUseCase.execute(
+            session.userId,
+            totalConnected,
+            session.auctionId   // ← agregar
+        );
+        console.log(`❌ ${session.nickname} left auction ${session.auctionId}`);
+        this.broadcastToRoom(session.auctionId, event);
     }
-  }
+}
 
   private async handleJoin(ws: WebSocket, msg: { userId: string; nickname: string; avatarUrl?: string; auctionId: string }): Promise<void> {
     try {
