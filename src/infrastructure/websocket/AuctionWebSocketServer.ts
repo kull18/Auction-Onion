@@ -53,6 +53,7 @@ export class AuctionWebSocketServer {
   }
 
   private handleMessage(ws: WebSocket, raw: string): void {
+    console.log("📨 Message received:", raw);
     let msg: { type: string; [key: string]: unknown };
     try {
       msg = JSON.parse(raw);
