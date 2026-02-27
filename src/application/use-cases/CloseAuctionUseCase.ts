@@ -15,7 +15,10 @@ export class CloseAuctionUseCase {
   ) {}
 
   async execute(): Promise<AuctionClosedDto> {
+    
     const state = this.auctionService.getState();
+    // En CloseAuctionUseCase.execute()
+console.log("🔍 Closing auction state:", JSON.stringify(state));
     this.auctionService.close();
 
     const totalBids         = await this.bidRepo.countAccepted();
