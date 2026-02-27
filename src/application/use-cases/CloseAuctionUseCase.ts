@@ -20,10 +20,6 @@ async execute(): Promise<AuctionClosedDto> {
     throw new Error("Auction ID missing when closing auction");
   }
 
-  // 🔥 Validar ganador
-  if (!state.leaderId) {
-    console.log("⚠️ Auction closed without bids");
-  }
 
   this.auctionService.close();
 

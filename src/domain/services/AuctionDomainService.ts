@@ -35,7 +35,6 @@ export class AuctionDomainService {
   }
 
 close(): void {
-  if (!this.state.isActive) return;
   this.state = { ...this.state, isActive: false };
 }
 
