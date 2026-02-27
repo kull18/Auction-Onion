@@ -14,6 +14,13 @@ export class MysqlBidRepository implements IBidRepository {
     );
   }
 
+  async countAccepted(): Promise<number> {
+    const [rows] = await this.pool.execute<any[]>(
+      `SELECT COUNT(*) AS total FROM bids WHERE status = 'accepted'`
+    );
+    return (rows[0] as { total: number }).total;
+  }
+
   async findAcceptedByAuction(auctionId: string): Promise<{ bidId: string; userId: string; nickname: string; avatarUrl: string | null; amount: number; createdAt: string }[]> {
     const [rows] = await this.pool.execute<any[]>(
         `SELECT b.id AS bidId, b.user_id AS userId, p.nickname, p.avatar_url AS avatarUrl,
@@ -26,13 +33,6 @@ export class MysqlBidRepository implements IBidRepository {
     );
     return rows;
 }
-
-  async countAccepted(): Promise<number> {
-    const [rows] = await this.pool.execute<any[]>(
-      `SELECT COUNT(*) AS total FROM bids WHERE status = 'accepted'`
-    );
-    return (rows[0] as { total: number }).total;
-  }
 
   async countAcceptedByAuction(auctionId: string): Promise<number> {
     const [rows] = await this.pool.execute<any[]>(
