@@ -203,8 +203,7 @@ private async handleJoin(ws: WebSocket, msg: { userId: string; nickname: string;
       }
     }, 1000);
   }
-
-  private async handleBid(ws: WebSocket, msg: { amount: number; auctionId: string }): Promise<void> {
+private async handleBid(ws: WebSocket, msg: { amount: number; auctionId: string }): Promise<void> {
     const session = this.sessions.get(ws);
     if (!session) return this.sendTo(ws, { type: "error", data: { message: "Not authenticated" } });
 
@@ -212,22 +211,28 @@ private async handleJoin(ws: WebSocket, msg: { userId: string; nickname: string;
     if (!room) return this.sendTo(ws, { type: "error", data: { message: "Auction room not found" } });
 
     try {
+      const state = room.service.getState();
+      console.log("🔍 bid state:", JSON.stringify(state));
+      
       const result = await room.placeBidUseCase.execute(
         { amount: msg.amount, auctionId: session.auctionId },
         session.userId,
         session.nickname
       );
+      console.log("🔍 bid result:", JSON.stringify(result));
 
       if (result.accepted && result.broadcastEvent) {
         console.log(`💰 Bid accepted: ${session.nickname} -> $${msg.amount} on auction ${session.auctionId}`);
         this.broadcastToRoom(session.auctionId, result.broadcastEvent);
       } else if (result.rejectEvent) {
+        console.log("❌ Bid rejected:", JSON.stringify(result.rejectEvent));
         this.sendTo(ws, result.rejectEvent);
       }
     } catch (err) {
+      console.error("❌ handleBid error:", err);
       this.sendTo(ws, { type: "error", data: { message: "Bid failed" } });
     }
-  }
+}
 
   // ── Crea use cases independientes por subasta ──────────────
   private createRoom(auctionId: string): AuctionRoom {
