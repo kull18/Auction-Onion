@@ -11,6 +11,7 @@ import { MysqlParticipantRepository } from "../database/MysqlParticipantReposito
 import { ServerEvent } from "../../application/dtos/AuctionDtos";
 import { ValidationError } from "../../shared/errors/AppErrors";
 import { Pool } from "mysql2/promise";
+import { parse } from "path";
 
 // ── Sesión por cliente ─────────────────────────────────────────
 interface ClientSession {
@@ -260,7 +261,7 @@ private async handleBid(ws: WebSocket, msg: { amount: number; auctionId: string 
       auction.productName,
       auction.lotNumber,
       auction.productImageUrl,
-      auction.startingPrice,
+      parseFloat(auction.startingPrice as any),
       auction.durationSeconds
     );
 
@@ -275,7 +276,7 @@ private async handleBid(ws: WebSocket, msg: { amount: number; auctionId: string 
         auctionId:       state.auctionId,
         product:         state.productName  ?? "",
         lotNumber:       state.lotNumber    ?? "",
-        startingPrice:   state.currentPrice,
+        startingPrice:   parseFloat(state.currentPrice as any),
         durationSeconds: state.timeRemaining,
       },
     });
