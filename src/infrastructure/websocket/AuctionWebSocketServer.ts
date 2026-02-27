@@ -259,7 +259,7 @@ private async handleBid(ws: WebSocket, msg: { amount: number; auctionId: string 
       auction.productName,
       auction.lotNumber,
       auction.productImageUrl,
-      auction.startingPrice,
+      parseFloat(auction.startingPrice as any),
       auction.durationSeconds
     );
 
