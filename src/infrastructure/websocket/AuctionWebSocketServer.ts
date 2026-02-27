@@ -17,6 +17,7 @@ interface ClientSession {
   userId:    string;
   nickname:  string;
   auctionId: string;   // ← cada cliente sabe a qué subasta pertenece
+  avatarUrl?: string;
 }
 
 // ── Estado de una subasta en memoria ──────────────────────────
@@ -142,7 +143,7 @@ private async handleJoin(ws: WebSocket, msg: { userId: string; nickname: string;
         auction
       );
 
-      this.sessions.set(ws, { userId: msg.userId, nickname: msg.nickname, auctionId: msg.auctionId });
+      this.sessions.set(ws, { userId: msg.userId, nickname: msg.nickname, auctionId: msg.auctionId, avatarUrl: msg.avatarUrl });
       room.clients.add(ws);
       console.log(`✅ ${msg.nickname} joined auction ${msg.auctionId}`);
 
@@ -217,7 +218,8 @@ private async handleBid(ws: WebSocket, msg: { amount: number; auctionId: string 
       const result = await room.placeBidUseCase.execute(
         { amount: msg.amount, auctionId: session.auctionId },
         session.userId,
-        session.nickname
+        session.nickname,
+        session.avatarUrl || ""
       );
       console.log("🔍 bid result:", JSON.stringify(result));
 

@@ -16,7 +16,7 @@ export class PlaceBidUseCase {
     private readonly auctionService: AuctionDomainService
   ) {}
 
-  async execute(dto: PlaceBidDto, userId: string, nickname: string): Promise<PlaceBidResult> {
+  async execute(dto: PlaceBidDto, userId: string, nickname: string, avatarUrl: string): Promise<PlaceBidResult> {
     const validation = this.auctionService.validateBid(dto.amount);
     const state      = this.auctionService.getState();
 
@@ -47,6 +47,7 @@ export class PlaceBidUseCase {
           bidId:         bid.id,
           userId,
           nickname,
+          avatarUrl: avatarUrl ?? null,
           newPrice:      dto.amount,
           timeRemaining: newState.timeRemaining,
           extended,

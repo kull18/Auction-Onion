@@ -47,6 +47,7 @@ export interface BidAcceptedDto {
     bidId:         string;
     userId:        string;
     nickname:      string;
+    avatarUrl:     string | null;
     newPrice:      number;
     timeRemaining: number;
     extended:      boolean;
