@@ -24,7 +24,7 @@ export class MysqlAuctionRepository {
         auction.productName,
         auction.lotNumber,
         auction.productImageUrl,
-        auction.startingPrice,
+        parseFloat(auction.startingPrice as any),  // Aseguramos que sea número
         auction.durationSeconds,
         auction.status,
         auction.createdAt,
