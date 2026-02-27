@@ -32,6 +32,25 @@ export class MysqlAuctionRepository {
     );
   }
 
+  async findByAuctionId(auctionId: string): Promise<any | null> {
+    const [rows] = await this.pool.execute<any[]>(
+        `SELECT 
+            ar.id, ar.auction_id AS auctionId, ar.winner_user_id AS winnerId,
+            p.nickname AS winnerNickname, p.avatar_url AS winnerAvatarUrl,
+            ar.final_price AS finalPrice, ar.total_bids AS totalBids,
+            ar.total_participants AS totalParticipants,
+            ar.started_at AS startedAt, ar.ended_at AS endedAt,
+            a.product_name AS productName, a.product_image_url AS productImageUrl
+         FROM auction_results ar
+         LEFT JOIN participants p ON p.id = ar.winner_user_id
+         LEFT JOIN auctions a ON a.id = ar.auction_id
+         WHERE ar.auction_id = ?
+         LIMIT 1`,
+        [auctionId]
+    );
+    return rows.length > 0 ? rows[0] : null;
+}
+
   async findAll(): Promise<Auction[]> {
     const [rows] = await this.pool.execute<any[]>(
       `SELECT

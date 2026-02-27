@@ -120,6 +120,20 @@ if (req.method === "GET" && auctionBidsMatch) {
     return;
 }
 
+const auctionResultMatch = url.match(/^\/auctions\/([^/]+)\/result$/);
+if (req.method === "GET" && auctionResultMatch) {
+    const auctionId = auctionResultMatch[1];
+    const result = await this.auctionResultRepo.findByAuctionId(auctionId);
+    if (!result) {
+        res.writeHead(404);
+        res.end(JSON.stringify({ success: false, error: "Result not found" }));
+    } else {
+        res.writeHead(200);
+        res.end(JSON.stringify({ success: true, data: result }));
+    }
+    return;
+}
+
     const auctionByIdMatch = url.match(/^\/auctions\/([^/]+)$/);
 
     if (req.method === "GET" && auctionByIdMatch) {
