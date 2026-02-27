@@ -52,20 +52,21 @@ export class AuctionDomainService {
     return false;
   }
 
-  validateBid(amount: number): BidValidationResult {
-    const expectedAmount = this.state.currentPrice + AUCTION_CONFIG.BID_INCREMENT;
-    if (!this.state.isActive) {
-      return { valid: false, expectedAmount, reason: "Auction is not active" };
-    }
-    if (amount !== expectedAmount) {
-      return {
-        valid: false,
-        expectedAmount,
-        reason: `Expected $${expectedAmount}, got $${amount}`,
-      };
-    }
-    return { valid: true, expectedAmount };
+validateBid(amount: number) {
+  const state = this.getState();
+
+  const minIncrement = 0.01; // o lo que uses
+  const minAllowed = Number(state.currentPrice) + minIncrement;
+
+  if (amount < minAllowed) {
+    return {
+      valid: false,
+      reason: `Minimum allowed is $${minAllowed}, got $${amount}`
+    };
   }
+
+  return { valid: true };
+}
 
   applyBid(userId: string, nickname: string, amount: number): void {
     this.state = {
