@@ -15,6 +15,7 @@ export class MysqlAuctionRepository {
   constructor(private readonly pool: Pool) {}
 
   async save(auction: Auction): Promise<void> {
+    const toMysqlDate = (iso: string) => iso.slice(0, 19).replace('T', ' ');
     await this.pool.execute(
       `INSERT INTO auctions
          (id, product_name, lot_number, product_image_url, starting_price, duration_seconds, status, created_at)
@@ -27,7 +28,7 @@ export class MysqlAuctionRepository {
         auction.startingPrice,
         auction.durationSeconds,
         auction.status,
-        auction.createdAt,
+        toMysqlDate(auction.createdAt),
       ]
     );
   }
