@@ -156,7 +156,7 @@ private async handleJoin(ws: WebSocket, msg: { userId: string; nickname: string;
           product:         auction.productName,
           lotNumber:       auction.lotNumber,
           productImageUrl: auction.productImageUrl,
-          currentPrice:    currentState.currentPrice || parseFloat(auction.startingPrice as any),
+          currentPrice: parseFloat(currentState.currentPrice as any) || parseFloat(auction.startingPrice as any),
           leaderId:        currentState.leaderId,
           leaderNickname:  currentState.leaderNickname,
           timeRemaining:   currentState.timeRemaining,

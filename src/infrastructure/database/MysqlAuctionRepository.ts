@@ -68,7 +68,7 @@ export class MysqlAuctionRepository {
     return rows.length > 0 ? (rows as Auction[]) : []
   }
 
-  async findLastBid(auctionId: string): Promise<{ userId: string; nickname: string; amount: number } | null> {
+async findLastBid(auctionId: string): Promise<{ userId: string; nickname: string; amount: number } | null> {
     const [rows] = await this.pool.execute<any[]>(
         `SELECT b.user_id AS userId, p.nickname, b.amount
          FROM bids b
@@ -78,7 +78,12 @@ export class MysqlAuctionRepository {
          LIMIT 1`,
         [auctionId]
     );
-    return rows.length > 0 ? rows[0] : null;
+    if (rows.length === 0) return null;
+    return {
+        userId:   rows[0].userId,
+        nickname: rows[0].nickname,
+        amount:   parseFloat(rows[0].amount)  // ← agregar parseFloat
+    };
 }
 
   async findWaiting(): Promise<Auction | null> {
