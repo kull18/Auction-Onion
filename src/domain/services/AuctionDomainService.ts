@@ -34,9 +34,10 @@ export class AuctionDomainService {
     };
   }
 
-  close(): void {
-    this.state = { ...this.state, isActive: false };
-  }
+close(): void {
+  if (!this.state.isActive) return;
+  this.state = { ...this.state, isActive: false };
+}
 
   decrementTimer(): void {
     if (this.state.timeRemaining > 0) {

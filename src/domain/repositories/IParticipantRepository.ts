@@ -10,5 +10,5 @@ export interface IParticipantRepository {
   disconnect(id: string): Promise<void>;
   updateAvatarUrl(id: string, avatarUrl: string): Promise<void>;
   findAll(): Promise<ParticipantWithStats[]>;
-  count(): Promise<number>;
+  count(auctionId: string): Promise<number>;
 }

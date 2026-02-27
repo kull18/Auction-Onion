@@ -52,10 +52,14 @@ async upsert(participant: Participant): Promise<void> {
     return rows as ParticipantWithStats[];
   }
 
-  async count(): Promise<number> {
-    const [rows] = await this.pool.execute<any[]>(
-      `SELECT COUNT(*) AS total FROM participants`
-    );
-    return (rows[0] as { total: number }).total;
-  }
+async count(auctionId: string): Promise<number> {
+  const [rows] = await this.pool.execute<any[]>(
+    `SELECT COUNT(*) as count
+     FROM participants
+     WHERE auction_id = ?`,
+    [auctionId]
+  );
+
+  return rows[0].count;
+}
 }
