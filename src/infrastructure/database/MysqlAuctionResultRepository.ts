@@ -1,6 +1,6 @@
 import { Pool } from "mysql2/promise";
 import { AuctionResult } from "../../domain/entities/AuctionResult";
-import { IAuctionResultRepository } from "../../domain/repositories/IAuctionResultRepository";
+import { AuctionResultWithDetails, IAuctionResultRepository } from "../../domain/repositories/IAuctionResultRepository";
 
 export class MysqlAuctionResultRepository implements IAuctionResultRepository {
   constructor(private readonly pool: Pool) {}
@@ -37,18 +37,26 @@ async save(result: AuctionResult): Promise<void> {
     return rows.length > 0 ? (rows[0] as AuctionResult) : null;
   }
 
-  async findByAuctionId(auctionId: string): Promise<AuctionResult | null> {
+async findByAuctionId(auctionId: string): Promise<AuctionResultWithDetails | null> {
     const [rows] = await this.pool.execute<any[]>(
-      `SELECT
-         id, auction_id AS auctionId, winner_user_id AS winnerUserId,
-         final_price AS finalPrice, total_bids AS totalBids,
-         total_participants AS totalParticipants, started_at AS startedAt,
-         ended_at AS endedAt
-       FROM auction_results
-       WHERE auction_id = ?
-       LIMIT 1`,
-      [auctionId]
+        `SELECT 
+            ar.id, ar.auction_id AS auctionId, ar.winner_user_id AS winnerUserId,
+            p.nickname           AS winnerNickname,
+            p.avatar_url         AS winnerAvatarUrl,
+            ar.final_price       AS finalPrice, 
+            ar.total_bids        AS totalBids,
+            ar.total_participants AS totalParticipants,
+            ar.started_at        AS startedAt, 
+            ar.ended_at          AS endedAt,
+            a.product_name       AS productName, 
+            a.product_image_url  AS productImageUrl
+         FROM auction_results ar
+         LEFT JOIN participants p ON p.id = ar.winner_user_id
+         LEFT JOIN auctions a ON a.id = ar.auction_id
+         WHERE ar.auction_id = ?
+         LIMIT 1`,
+        [auctionId]
     );
-    return rows.length > 0 ? (rows[0] as AuctionResult) : null;
+    return rows.length > 0 ? rows[0] as AuctionResultWithDetails : null;
   }
 }
