@@ -30,5 +30,5 @@ export function bootstrap(): void {
   new AuctionWebSocketServer(8080, joinUseCase, disconnectUseCase, auctionRepo, pool);
 
   // HTTP server sin auctionDomainService global (ya no hay uno solo)
-  new HttpApiServer(3000, getParticipants, uploadAvatar, auctionDomainService, auctionResultRepo, auctionRepo, cloudinaryService, bidRepo);
+  new HttpApiServer(3000, getParticipants, uploadAvatar, auctionDomainService, auctionResultRepo, auctionRepo, cloudinaryService, bidRepo, participantRepo);
 }

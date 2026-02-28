@@ -52,6 +52,20 @@ async upsert(participant: Participant): Promise<void> {
     return rows as ParticipantWithStats[];
   }
 
+  async findByAuction(auctionId: string): Promise<any[]> {
+    const [rows] = await this.pool.execute<any[]>(
+        `SELECT DISTINCT p.id, p.nickname, p.avatar_url AS avatarUrl,
+                p.is_active AS isActive, p.connected_at AS connectedAt,
+                COUNT(b.id) AS bidCount, MAX(b.created_at) AS lastBidAt
+         FROM participants p
+         JOIN bids b ON b.user_id = p.id AND b.auction_id = ?
+         GROUP BY p.id, p.nickname, p.avatar_url, p.is_active, p.connected_at
+         ORDER BY bidCount DESC`,
+        [auctionId]
+    );
+    return rows;
+}
+
   async count(auctionId: string): Promise<number> {
     const [rows] = await this.pool.execute<any[]>(
         `SELECT COUNT(DISTINCT b.user_id) as count

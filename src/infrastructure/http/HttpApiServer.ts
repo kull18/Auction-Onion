@@ -8,6 +8,7 @@ import { MysqlAuctionRepository } from "../database/MysqlAuctionRepository";
 import { CloudinaryService } from "../cloudinary/CloudinaryService";
 import { ValidationError } from "../../shared/errors/AppErrors";
 import { MysqlBidRepository } from "../database/MysqlBidRepository";
+import { MysqlParticipantRepository } from "../database/MysqlParticipantRepository";
 
 export class HttpApiServer {
 
@@ -25,7 +26,8 @@ export class HttpApiServer {
     private readonly auctionResultRepo:       IAuctionResultRepository,
     private readonly auctionRepo:             MysqlAuctionRepository,
     private readonly cloudinaryService:       CloudinaryService,
-    private readonly bidRepo:                 MysqlBidRepository
+    private readonly bidRepo:                 MysqlBidRepository,
+    private readonly participantRepo:         MysqlParticipantRepository
   ) {
     this.server = http.createServer((req, res) => this.handleRequest(req, res));
     this.server.listen(port, () => {
@@ -131,6 +133,15 @@ if (req.method === "GET" && auctionResultMatch) {
         res.writeHead(200);
         res.end(JSON.stringify({ success: true, data: result }));
     }
+    return;
+  }
+
+  const auctionParticipantsMatch = url.match(/^\/auctions\/([^/]+)\/participants$/);
+if (req.method === "GET" && auctionParticipantsMatch) {
+    const auctionId = auctionParticipantsMatch[1];
+    const participants = await this.participantRepo.findByAuction(auctionId);
+    res.writeHead(200);
+    res.end(JSON.stringify({ success: true, data: participants }));
     return;
 }
 
