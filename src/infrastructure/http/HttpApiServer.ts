@@ -199,66 +199,82 @@ if (req.method === "GET" && auctionParticipantsMatch) {
   
 
   // ── POST /auctions con imagen ──────────────────────────────────────────────
-  private async handleCreateAuctionMultipart(req: IncomingMessage, res: ServerResponse): Promise<void> {
+private async handleCreateAuctionMultipart(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    req.socket.setTimeout(120000);
+    req.socket.setNoDelay(true);
+
     const busboy = (await import("busboy")).default;
-    const bb = busboy({ headers: req.headers, limits: { fileSize: 10 * 1024 * 1024 } });
+    const bb = busboy({ 
+        headers: req.headers, 
+        limits: { fileSize: 20 * 1024 * 1024 }  // ← 20MB
+    });
 
     let productName = "", lotNumber = "", mimeType = "", fileSize = 0;
     let startingPrice = 1000, durationSeconds = 120;
     let buffer: Buffer | null = null;
 
     bb.on("field", (name: string, value: string) => {
-      if (name === "productName")     productName     = value;
-      if (name === "lotNumber")       lotNumber       = value;
-      if (name === "startingPrice")   startingPrice   = Number(value);
-      if (name === "durationSeconds") durationSeconds = Number(value);
+        if (name === "productName")     productName     = value;
+        if (name === "lotNumber")       lotNumber       = value;
+        if (name === "startingPrice")   startingPrice   = Number(value);
+        if (name === "durationSeconds") durationSeconds = Number(value);
     });
 
     bb.on("file", (_: string, file: NodeJS.ReadableStream, info: { mimeType: string }) => {
-      mimeType = info.mimeType;
-      const chunks: Buffer[] = [];
-      file.on("data", (chunk: Buffer) => { chunks.push(chunk); fileSize += chunk.length; });
-      file.on("end", () => { buffer = Buffer.concat(chunks); });
+        mimeType = info.mimeType;
+        const chunks: Buffer[] = [];
+        file.on("data", (chunk: Buffer) => { chunks.push(chunk); fileSize += chunk.length; });
+        file.on("end", () => { buffer = Buffer.concat(chunks); });
     });
 
     bb.on("finish", async () => {
-      try {
-        if (!productName || !lotNumber) {
-          throw new ValidationError("productName and lotNumber are required");
+        try {
+            if (!productName || !lotNumber) {
+                throw new ValidationError("productName and lotNumber are required");
+            }
+
+            let productImageUrl: string | null = null;
+            if (buffer) {
+                const uploaded = await this.cloudinaryService.uploadProductImage(buffer, lotNumber);
+                productImageUrl = uploaded.url;
+            }
+
+            const createdAt = this.toMySQLDate(new Date());
+
+            const auction = {
+                id:              uuidv4(),
+                productName,
+                lotNumber,
+                productImageUrl,
+                startingPrice,
+                durationSeconds,
+                status:          "waiting" as const,
+                createdAt,
+            };
+
+            await this.auctionRepo.save(auction);
+            console.log(`🏷️  New auction: ${productName} (Lot #${lotNumber}) image: ${productImageUrl ?? "none"}`);
+
+            res.writeHead(201);
+            res.end(JSON.stringify({ success: true, data: auction }));
+        } catch (err) {
+            res.writeHead(err instanceof ValidationError ? 400 : 500);
+            res.end(JSON.stringify({ success: false, error: err instanceof Error ? err.message : "Error" }));
         }
+    });
 
-        let productImageUrl: string | null = null;
-        if (buffer) {
-          const uploaded = await this.cloudinaryService.uploadProductImage(buffer, lotNumber);
-          productImageUrl = uploaded.url;
-        }
+    bb.on("error", (err: Error) => {
+        console.error("Busboy error:", err);
+        res.writeHead(500);
+        res.end(JSON.stringify({ success: false, error: "File upload error" }));
+    });
 
-        const createdAt = this.toMySQLDate(new Date())
-
-        const auction = {
-          id:              uuidv4(),
-          productName,
-          lotNumber,
-          productImageUrl,
-          startingPrice,
-          durationSeconds,
-          status:          "waiting" as const,
-          createdAt:       createdAt,
-        };
-
-        await this.auctionRepo.save(auction);
-        console.log(`🏷️  New auction: ${productName} (Lot #${lotNumber}) image: ${productImageUrl ?? "none"}`);
-
-        res.writeHead(201);
-        res.end(JSON.stringify({ success: true, data: auction }));
-      } catch (err) {
-        res.writeHead(err instanceof ValidationError ? 400 : 500);
-        res.end(JSON.stringify({ success: false, error: err instanceof Error ? err.message : "Error" }));
-      }
+    req.on("error", (err: Error) => {
+        console.error("Request error:", err);
     });
 
     req.pipe(bb);
-  }
+}
 
   // ── POST /auctions sin imagen (JSON) ───────────────────────────────────────
   private async handleCreateAuctionJson(req: IncomingMessage, res: ServerResponse): Promise<void> {
